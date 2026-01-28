@@ -1,0 +1,38 @@
+activeVision/
+├── README.md
+├── LICENSE
+├── .gitignore
+│
+├── src/                          
+│   ├── dvs_sensor.py
+│   ├── dvs_sensor_blender.py
+│   ├── event_buffer.py
+│   ├── event_display.py
+│   ├── dat_files.py
+│   ├── helpers.py
+│   └── utils.py
+│
+├── sim/                          
+│   └── simulation_offline.py     # 1 obj × 1 rot × 1 seed
+│
+├── scripts/                      # wrapper
+│   └── sweep.py                  # loop objetos/rot + metadata.csv
+│
+├── data/                         # INPUTS
+│   ├── objects/                  # 3D objects
+│   ├── lux/                      # noise / illumination data
+│
+└── out/                          # OUTPUTS
+    └── offline/
+        └── sweeps/
+            └── <sweep_name>/
+                ├── metadata.csv
+                └── runs/
+                    └── <run_id>/
+                        ├── events/
+                        │   ├── events.dat
+                        │   └── events.npy
+                        ├── images/
+                        │   └── frame_*.png / gifs / avis
+                        └── traj/
+                            └── traj_txy.dat / scanpath.png

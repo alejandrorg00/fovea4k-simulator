@@ -209,3 +209,7 @@ This mechanism is implemented in `gaussian_2D()` + `event_foveate_from_window()`
 ---
 
 
+
+
+
+
