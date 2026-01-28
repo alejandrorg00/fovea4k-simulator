@@ -15,7 +15,7 @@ The intended usage pattern is:
 The instantaneous gaze orientation is expressed in **pan/tilt angles** (camera yaw/pitch-like coordinates). Define the angular state
 
 $$
-\boldsymbol{\theta}(t) \equiv
+{\theta}(t) \equiv
 \begin{bmatrix}
 \theta_{\mathrm{pan}}(t)\\
 \theta_{\mathrm{tilt}}(t)
@@ -25,21 +25,21 @@ $$
 The model decomposes gaze into four additive components
 
 $$
-\boldsymbol{\theta}(t)
+{\theta}(t)
 =
-\boldsymbol{\theta}_{\mathrm{base}}
+{\theta}_{\mathrm{base}}
 +
-\boldsymbol{\theta}_{\mathrm{drift}}(t)
+{\theta}_{\mathrm{drift}}(t)
 +
-\boldsymbol{\theta}_{\mathrm{ms}}(t)
+{\theta}_{\mathrm{ms}}(t)
 +
-\boldsymbol{\theta}_{\mathrm{sac}}(t).
+{\theta}_{\mathrm{sac}}(t).
 $$
 
-- **Baseline** $\boldsymbol{\theta}_{\mathrm{base}}$ is the persistent gaze center.
-- **Drift** $\boldsymbol{\theta}_{\mathrm{drift}}(t)$ is a slow stochastic perturbation around the baseline.
-- **Microsaccades** $\boldsymbol{\theta}_{\mathrm{ms}}(t)$ are brief ballistic fixational jumps around the baseline.
-- **Saccades** $\boldsymbol{\theta}_{\mathrm{sac}}(t)$ are attention-driven gaze shifts executed as a finite-duration ramp; upon completion their net displacement is committed into the baseline.
+- **Baseline** ${\theta}_{\mathrm{base}}$ is the persistent gaze center.
+- **Drift** ${\theta}_{\mathrm{drift}}(t)$ is a slow stochastic perturbation around the baseline.
+- **Microsaccades** ${\theta}_{\mathrm{ms}}(t)$ are brief ballistic fixational jumps around the baseline.
+- **Saccades** ${\theta}_{\mathrm{sac}}(t)$ are attention-driven gaze shifts executed as a finite-duration ramp; upon completion their net displacement is committed into the baseline.
 
 This architecture is implemented in `Blender_DvsSensor` and explicitly documented in its header comment.
 
@@ -53,13 +53,13 @@ Drift is implemented as a per-step stochastic increment in pan and tilt, with us
 Let $\Delta t$ denote the simulation step (seconds). Drift is modeled as
 
 $$
-\boldsymbol{\theta}_{\mathrm{drift}}(t+\Delta t)
+{\theta}_{\mathrm{drift}}(t+\Delta t)
 =
-\boldsymbol{\theta}_{\mathrm{drift}}(t)
+{\theta}_{\mathrm{drift}}(t)
 +
-\boldsymbol{\epsilon}(t),
+{\epsilon}(t),
 \qquad
-\boldsymbol{\epsilon}(t)\sim\mathcal{N}\!\left(\mathbf{0},
+{\epsilon}(t)\sim\mathcal{N}\!\left(\mathbf{0},
 \begin{bmatrix}
 \sigma^2_{\mathrm{pan}} & 0\\
 0 & \sigma^2_{\mathrm{tilt}}
@@ -104,7 +104,7 @@ These are configured by `microsaccade_amp_deg=(A_min,A_max)` and `microsaccade_d
 Define the total angular displacement vector (converted to radians)
 
 $$
-\Delta\boldsymbol{\theta}_{\mathrm{ms}}
+\Delta {\theta}_{\mathrm{ms}}
 =
 \mathrm{rad}(A)\begin{bmatrix}\cos\phi\\ \sin\phi\end{bmatrix}.
 $$
@@ -112,16 +112,16 @@ $$
 If the microsaccade lasts $N_{\mathrm{ms}}$ simulation frames, then each step applies
 
 $$
-\delta\boldsymbol{\theta}_{\mathrm{ms}} = \frac{1}{N_{\mathrm{ms}}}\Delta\boldsymbol{\theta}_{\mathrm{ms}},
+\delta {\theta}_{\mathrm{ms}} = \frac{1}{N_{\mathrm{ms}}}\Delta{\theta}_{\mathrm{ms}},
 $$
 
 and the instantaneous microsaccade component evolves as
 
 $$
-\boldsymbol{\theta}_{\mathrm{ms}}(t+k\Delta t)=k\,\delta\boldsymbol{\theta}_{\mathrm{ms}},\qquad k=1,\dots,N_{\mathrm{ms}},
+{\theta}_{\mathrm{ms}}(t+k\Delta t)=k\,\delta {\theta}_{\mathrm{ms}},\qquad k=1,\dots,N_{\mathrm{ms}},
 $$
 
-after which $\boldsymbol{\theta}_{\mathrm{ms}}$ is reset to $\mathbf{0}$ (baseline is **not** updated).
+after which ${\theta}_{\mathrm{ms}}$ is reset to $\mathbf{0}$ (baseline is **not** updated).
 
 ---
 
@@ -157,15 +157,15 @@ This is implemented as `pixel_to_angle()` in `Blender_DvsSensor`.
 ### 4.2 Saccade ramp dynamics
 Given the target offset
 $$
-\Delta\boldsymbol{\theta}_{\mathrm{sac}} =
+\Delta {\theta}_{\mathrm{sac}} =
 \begin{bmatrix}\Delta\theta_{\mathrm{pan}}\\ \Delta\theta_{\mathrm{tilt}}\end{bmatrix},
 $$
 a saccade is executed as a finite-duration ramp over $N_{\mathrm{sac}}$ frames that lasts $T_\text{sac}$ ms:
 
 $$
-\delta\boldsymbol{\theta}_{\mathrm{sac}}=\frac{1}{N_{\mathrm{sac}}}\Delta\boldsymbol{\theta}_{\mathrm{sac}},
+\delta {\theta}_{\mathrm{sac}}=\frac{1}{N_{\mathrm{sac}}}\Delta {\theta}_{\mathrm{sac}},
 \qquad
-\boldsymbol{\theta}_{\mathrm{sac}}(t+k\Delta t)=k\,\delta\boldsymbol{\theta}_{\mathrm{sac}},
+{\theta}_{\mathrm{sac}}(t+k\Delta t)=k\,\delta {\theta}_{\mathrm{sac}},
 \quad k=1,\dots,N_{\mathrm{sac}}.
 $$
 
@@ -175,11 +175,11 @@ $$
 At completion, the baseline is updated (“the attentional point becomes the new center”):
 
 $$
-\boldsymbol{\theta}_{\mathrm{base}}
+{\theta}_{\mathrm{base}}
 \leftarrow
-\boldsymbol{\theta}_{\mathrm{base}}+\Delta\boldsymbol{\theta}_{\mathrm{sac}},
+{\theta}_{\mathrm{base}}+\Delta {\theta}_{\mathrm{sac}},
 \qquad
-\boldsymbol{\theta}_{\mathrm{sac}}\leftarrow\mathbf{0}.
+{\theta}_{\mathrm{sac}}\leftarrow\mathbf{0}.
 $$
 
 This baseline-commit design is explicitly stated in the sensor wrapper docstring.
