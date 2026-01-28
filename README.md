@@ -14,27 +14,11 @@ The intended usage pattern is:
 
 The instantaneous gaze orientation is expressed in **pan/tilt angles** (camera yaw/pitch-like coordinates). Define the angular state
 
-$$
-{\theta}(t) \equiv
-\begin{bmatrix}
-\theta_{\mathrm{pan}}(t)\\
-\theta_{\mathrm{tilt}}(t)
-\end{bmatrix}.
-$$
+${\theta}(t) \equiv\begin{bmatrix}\theta_{\mathrm{pan}}(t)\\\theta_{\mathrm{tilt}}(t)\end{bmatrix}.$
 
 The model decomposes gaze into four additive components
 
-$$
-{\theta}(t)
-=
-{\theta}_{\mathrm{base}}
-+
-{\theta}_{\mathrm{drift}}(t)
-+
-{\theta}_{\mathrm{ms}}(t)
-+
-{\theta}_{\mathrm{sac}}(t).
-$$
+${\theta}(t)={\theta}_{\mathrm{base}}+{\theta}_{\mathrm{drift}}(t)+{\theta}_{\mathrm{ms}}(t)+{\theta}_{\mathrm{sac}}(t).$
 
 - **Baseline** ${\theta}_{\mathrm{base}}$ is the persistent gaze center.
 - **Drift** ${\theta}_{\mathrm{drift}}(t)$ is a slow stochastic perturbation around the baseline.
