@@ -1,6 +1,6 @@
 ### GITIGNORE ###
 # Blender files
-*.blend
+# *.blend
 *.blend1
 *.blend2
 *.blend@
