@@ -61,12 +61,40 @@
   },
 
   "Simulation": {
-    "num_frames": 100,
+    "num_frames": 500,
     "fps": 1000,
     "ev_buffer": 0,
 
     "evDisplay_buffer": 10000,
     "evDisplay_render": 0,
     "evDisplay_display_time": true
+  },
+
+  "attention_parameters": {
+    "size_krn": 8,
+    "r0": 7,
+    "rho": 0.05,
+    "theta": 1.5,
+    "n_thetas": 8,
+    "thick": 1,
+    "fltr_resize_perc": [1, 1],
+    "offsetpxs": 0,
+    "offset": [0, 0],
+    "num_pyr": 4,
+    "tau_mem": 0.15,
+    "stride": 1,
+    "out_ch": 1,
+    "beta": 1e-5,
+
+    "fixation_time": 0.1,
+    "saccade_time": 0.05
+  },
+
+  "foveation_parameters": {
+    "fov_percent": 0.1,
+    "sigma0":1e-8,
+    "sigma_max":50.0,
+    "scales": 6,
+    "sigmab": 20.0
   }
 }

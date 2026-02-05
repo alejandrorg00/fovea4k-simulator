@@ -31,10 +31,6 @@ from dvs_sensor_blender import Blender_DvsSensor
 from event_buffer import EventBuffer
 from event_display import EventDisplay
 
-# %%
-
-
-
 # ----------------------------
 # Defaults
 # ----------------------------
@@ -225,6 +221,15 @@ def main():
         microsaccade_dur_ms=dvs_params["microsaccade_dur_ms"],
         seed=args.seed,
     )
+    # no movement == fading
+    # ppsee.enable_look_at_drift_and_microsaccades(
+    #     target_obj=obj,
+    #     drift_sigma_deg=[0,0],
+    #     microsaccade_rate_hz=0,
+    #     microsaccade_amp_deg=dvs_params["microsaccade_amp_deg"],
+    #     microsaccade_dur_ms=dvs_params["microsaccade_dur_ms"],
+    #     seed=args.seed,
+    # )
 
     # Noise thresholds
     ppsee.init_thresholds()

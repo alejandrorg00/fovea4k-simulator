@@ -206,7 +206,7 @@ class Blender_DvsSensor(DvsSensor):
             self,
             peak_x, peak_y, W, H,
             dt_s,
-            dur_ms=10.0,
+            dur_s=0.05,
     ):
         if self._sac_active:
             return False
@@ -218,7 +218,7 @@ class Blender_DvsSensor(DvsSensor):
         pan = -pan_off
         tilt =  tilt_off
         
-        frames = max(1, int(round((float(dur_ms) / 1000.0) / float(dt_s))))
+        frames = max(1, int(round(dur_s / dt_s)))
         
         # rampa lineal: paso por frame = delta / frames
         self._sac_pan = 0.0
