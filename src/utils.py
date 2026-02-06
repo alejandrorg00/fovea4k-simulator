@@ -548,3 +548,24 @@ def pngs_to_gif(png_dir: Path, out_gif: Path, fps: float, pattern: str):
     imgs = [imageio.imread(str(f)) for f in frames]
     imageio.mimsave(str(out_gif), imgs, duration=duration, loop=0)
     print(f"[pngs_to_gif] Wrote {out_gif}")
+    
+
+def eventbuffer_to_image(ev_buf, H, W, scale=255):
+    """ Convert an EventBuffer into a 2D histogram image (H, W) """
+    if ev_buf.i > 0:
+        x = ev_buf.get_x().astype(np.int32)
+        y = ev_buf.get_y().astype(np.int32)
+
+        valid = (0 <= x) & (x < W) & (0 <= y) & (y < H)
+        x = x[valid]
+        y = y[valid]
+
+        frame = np.histogram2d(
+            y, x,
+            bins=[np.arange(H + 1), np.arange(W + 1)]
+        )[0]
+    else:
+        frame = np.zeros((H, W), dtype=np.float32)
+
+    img = np.clip(frame * scale, 0, 255).astype(np.uint8)
+    return img

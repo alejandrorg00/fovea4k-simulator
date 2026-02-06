@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Alejandro Rodriguez-Garcia 01/02/2026
+Alejandro Rodriguez-Garcia 06/02/2026
     
     Bio-inspired attention simulator.
     ONLINE pipeline.
@@ -17,8 +17,6 @@ from mathutils import Vector
 from pathlib import Path
 import torch
 import json
-# from bpy_extras.object_utils import world_to_camera_view
-# from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 
 # Project paths
@@ -33,7 +31,7 @@ from dvs_sensor_blender import Blender_DvsSensor
 from event_buffer import EventBuffer
 from event_display import EventDisplay
 from att_module import initialise_attention, run_attention
-from foveation import foveate_crop, foveate_black, foveate_blur, foveate_events
+from foveation import foveate_crop, foveate_black, foveate_blur, event_crop_buffer, event_fov_buffer
 
 # ----------------------------
 # Defaults
@@ -291,6 +289,9 @@ def main():
     
     ### FOVEATION ####
     fovp = data_gen_params["foveation_parameters"]
+    # fixation event buffers
+    ev_crop = EventBuffer(sim_params["ev_buffer"])
+    ev_foveated = EventBuffer(sim_params["ev_buffer"])
     
     for p in range(num_frames):
         # Update internal drift/microsaccade timing
@@ -360,8 +361,36 @@ def main():
                     ys = pk.y[:pk.i].astype(np.int32) # event y coords
                     valid = (0 <= xs) & (xs < ppsee.def_x) & (0 <= ys) & (ys < ppsee.def_y) # safety bounds 
                     att_window[0, ys[valid], xs[valid]] = 255 # activate pixels
+                    
+                    # ev_crop
+                    event_crop_buffer(
+                        ev_crop,
+                        pk,
+                        ppsee.def_x // 2,
+                        ppsee.def_y // 2,
+                        int(round(ppsee.def_x * float(fovp["fov_percent"]))),
+                        int(round(ppsee.def_y * float(fovp["fov_percent"]))),
+                        ts_default_us=p * dvs_dt,
+                        W=ppsee.def_x,
+                        H=ppsee.def_y,
+                        )
+
+                    # ev_fov
+                    event_fov_buffer(
+                        ev_foveated,
+                        pk,
+                        ppsee.def_x // 2,
+                        ppsee.def_y // 2,
+                        float(fovp["fov_percent"]),
+                        ppsee.def_x,
+                        ppsee.def_y,
+                        ts_default_us=p * dvs_dt,
+                        mode="resample_unique",
+                        )
+
                 
                 dvs_fixation_elapsed += dvs_dt
+                
                 
                 # End of fixation: compute next attention peak
                 if dvs_fixation_elapsed >= int(round(float(attp["fixation_time"]) * 1e6)):
@@ -382,15 +411,26 @@ def main():
                     
                     ### event foveation
                     # ev_crop
-                    # cv2.imwrite(str(OUT_EVENT_FOV / f"eventcrop_{p:05d}.png"), ev_crop)
-                    # ev_fov = foveate_events(
-                    #     att_window, 
-                    #     ppsee.def_x // 2, 
-                    #     ppsee.def_y // 2,
-                    #     percentage=float(fovp["fov_percent"]), 
-                    #     resolution=(ppsee.def_y, ppsee.def_x)
-                    #     )
-                    # cv2.imwrite(str(OUT_DIRS["event_fov"] / f"eventfov_{p:05d}.png"), ev_fov)
+                    ev_crop.write(
+                        str(OUT_DIRS["events_crops"] / f"ev_crop_{p:05d}.dat"), 
+                        width=ppsee.def_x,
+                        height=ppsee.def_y
+                        )
+                    cv2.imwrite(
+                        str(OUT_DIRS["events_crops"] / f"ev_crop_{p:05d}.png"), 
+                        utils.eventbuffer_to_image(ev_crop, ppsee.def_y, ppsee.def_x)
+                        )
+                    # reset
+                    ev_crop = EventBuffer(sim_params["ev_buffer"])
+                    
+                    # ev_fov
+                    ev_foveated.write(str(OUT_DIRS["events_fov"] / f"ev_fov_{p:05d}.dat"), width=ppsee.def_x, height=ppsee.def_y)
+                    cv2.imwrite(
+                        str(OUT_DIRS["events_fov"] / f"ev_fov_{p:05d}.png"),
+                        utils.eventbuffer_to_image(ev_foveated, ppsee.def_y, ppsee.def_x)
+                        )
+                    # reset
+                    ev_foveated = EventBuffer(sim_params["ev_buffer"])
                     
                     ### luminance foveation
                     frame_lum = att_window.detach().cpu().numpy().squeeze(0)
@@ -513,13 +553,17 @@ def main():
                comments=""
                )
     # gifs
-    utils.pngs_to_gif(OUT_DIRS["rgb_crops"], OUT_DIRS["rgb_crops"]/"rgb_crops.gif", fps=20.0, pattern="colorcrop_*.png")
-    utils.pngs_to_gif(OUT_DIRS["rgb_fov_black"], OUT_DIRS["rgb_fov_black"]/"rgb_fov_black.gif", fps=20.0, pattern="colorfovblack_*.png")
-    utils.pngs_to_gif(OUT_DIRS["rgb_fov_blur"], OUT_DIRS["rgb_fov_blur"]/"rgb_fov_blur.gif", fps=20.0, pattern="colorfovblur_*.png")
+    if DEBUG_MODE:
+        utils.pngs_to_gif(OUT_DIRS["rgb_crops"], OUT_DIRS["rgb_crops"]/"rgb_crops.gif", fps=20.0, pattern="colorcrop_*.png")
+        utils.pngs_to_gif(OUT_DIRS["rgb_fov_black"], OUT_DIRS["rgb_fov_black"]/"rgb_fov_black.gif", fps=20.0, pattern="colorfovblack_*.png")
+        utils.pngs_to_gif(OUT_DIRS["rgb_fov_blur"], OUT_DIRS["rgb_fov_blur"]/"rgb_fov_blur.gif", fps=20.0, pattern="colorfovblur_*.png")
+        
+        utils.pngs_to_gif(OUT_DIRS["lum_crops"], OUT_DIRS["lum_crops"]/"lum_crops.gif", fps=20.0, pattern="lumcrop_*.png")
+        utils.pngs_to_gif(OUT_DIRS["lum_fov_black"], OUT_DIRS["lum_fov_black"]/"lum_fov_black.gif", fps=20.0, pattern="lumfovblack_*.png")
+        utils.pngs_to_gif(OUT_DIRS["lum_fov_blur"], OUT_DIRS["lum_fov_blur"]/"lum_fov_blur.gif", fps=20.0, pattern="lumfovblur_*.png")
 
-    utils.pngs_to_gif(OUT_DIRS["lum_crops"], OUT_DIRS["lum_crops"]/"lum_crops.gif", fps=20.0, pattern="lumcrop_*.png")
-    utils.pngs_to_gif(OUT_DIRS["lum_fov_black"], OUT_DIRS["lum_fov_black"]/"lum_fov_black.gif", fps=20.0, pattern="lumfovblack_*.png")
-    utils.pngs_to_gif(OUT_DIRS["lum_fov_blur"], OUT_DIRS["lum_fov_blur"]/"lum_fov_blur.gif", fps=20.0, pattern="lumfovblur_*.png")
+        utils.pngs_to_gif(OUT_DIRS["events_crops"], OUT_DIRS["events_crops"] / "ev_crops.gif", fps=20.0, pattern="ev_crop_*.png")
+        utils.pngs_to_gif(OUT_DIRS["events_fov"], OUT_DIRS["events_fov"] / "ev_fov.gif", fps=20.0, pattern="ev_fov_*.png")
 
     
     if DEBUG_MODE:

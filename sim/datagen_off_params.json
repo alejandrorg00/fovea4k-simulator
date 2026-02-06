@@ -84,7 +84,7 @@
     "tau_mem": 0.15,
     "stride": 1,
     "out_ch": 1,
-    "beta": 1e-5,
+    "beta": 1,
 
     "fixation_time": 0.1,
     "saccade_time": 0.05

@@ -121,54 +121,164 @@ def foveate_blur(frame, cx, cy, sigma0=1e-8, sigma_max=50.0, n_scales=6):
 
 
 # =============================================================================
-# Gaussian keep-probabilities (event-space)
+# EVENT FOVEATION: Crop
 # =============================================================================
-def gaussian_2D(coordinate, percentage, resolution, theta=0.0):
-    """ Build a 2D (optionally rotated) Gaussian mask over an image grid """
-    x0, y0 = coordinate
-    height, width = resolution
+def event_crop_buffer(ev_fix, pk, cx, cy, w, h, ts_default_us=None, W=None, H=None):
+    """ Crops events centered on the fixational point """
 
-    sigma_Y, sigma_X = (percentage * np.asarray(resolution)).astype(np.float32)
-    sigma_X = max(1.0, float(sigma_X))
-    sigma_Y = max(1.0, float(sigma_Y))
+    if pk is None or getattr(pk, "i", 0) <= 0:
+        return
 
-    X, Y = np.meshgrid(np.arange(width, dtype=np.float32),
-                       np.arange(height, dtype=np.float32))
+    i = int(pk.i)
 
-    a = (np.cos(theta) ** 2) / (2 * sigma_X ** 2) + (np.sin(theta) ** 2) / (2 * sigma_Y ** 2)
-    b = (-np.sin(2 * theta)) / (4 * sigma_X ** 2) + (np.sin(2 * theta)) / (4 * sigma_Y ** 2)
-    c = (np.sin(theta) ** 2) / (2 * sigma_X ** 2) + (np.cos(theta) ** 2) / (2 * sigma_Y ** 2)
+    xs = pk.x[:i].astype(np.int32, copy=False)
+    ys = pk.y[:i].astype(np.int32, copy=False)
 
-    g = np.exp(-(a * (X - x0) ** 2 + 2 * b * (X - x0) * (Y - y0) + c * (Y - y0) ** 2))
-    return g
+    # bounds (optional clamp if W/H provided)
+    x0 = cx - w // 2
+    x1 = cx + (w - w // 2)
+    y0 = cy - h // 2
+    y1 = cy + (h - h // 2)
 
+    if W is not None:
+        x0 = max(0, x0)
+        x1 = min(int(W), x1)
+    if H is not None:
+        y0 = max(0, y0)
+        y1 = min(int(H), y1)
 
-def foveate_events(window_tensor, peak_x, peak_y, percentage, resolution):
-    """ Event-space foveation of an accumulated event window """
-    win = window_tensor.detach().cpu().numpy().squeeze(0).astype(np.uint8)  # H x W
-    H, W = win.shape
-    ys, xs = np.nonzero(win > 0)
-    if len(xs) == 0:
-        return np.zeros((H, W), dtype=np.uint8)
+    m = (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+    if not np.any(m):
+        return
 
-    g = gaussian_2D((peak_x, peak_y), percentage, (H, W))  # H x W
-    keep_probs = g[ys, xs].astype(np.float64)
-    s = keep_probs.sum()
-    if s <= 0:
-        return np.zeros((H, W), dtype=np.uint8)
-
-    keep_probs /= s
-    num_events = len(xs)
-
-    idx = np.random.choice(num_events, size=num_events, replace=True, p=keep_probs)
-    idx = np.unique(idx)
-
-    sel_x = xs[idx]
-    sel_y = ys[idx]
-
-    frame = np.histogram2d(sel_y, sel_x, [np.arange(H + 1), np.arange(W + 1)])[0]
-    if frame.max() > 0:
-        frame = (255.0 * frame / frame.max()).astype(np.uint8)
+    # Grab timestamps from pk under common names
+    if hasattr(pk, "ts"):
+        ts_arr = pk.ts[:i]
+    elif hasattr(pk, "t"):
+        ts_arr = pk.t[:i]
+    elif hasattr(pk, "t_us"):
+        ts_arr = pk.t_us[:i]
     else:
-        frame = frame.astype(np.uint8)
-    return frame
+        if ts_default_us is None:
+            raise AttributeError(
+                "pk has no timestamp field (ts/t/t_us) and ts_default_us was not provided."
+            )
+        # fallback: all events in this packet share the same timestamp
+        ts_arr = np.full((i,), int(ts_default_us), dtype=np.uint64)
+
+    # Build a minimal ev-like object compatible with EventBuffer.increase_ev
+    class _Ev:
+        pass
+
+    ev = _Ev()
+    ev.x = pk.x[:i][m].astype(np.uint16, copy=False)
+    ev.y = pk.y[:i][m].astype(np.uint16, copy=False)
+    ev.p = pk.p[:i][m].astype(np.uint8, copy=False)
+    ev.ts = ts_arr[m].astype(np.uint64, copy=False)
+    ev.i = int(ev.x.shape[0])
+
+    ev_fix.increase_ev(ev)
+
+
+def gaussian_2d(cx, cy, percentage, H, W, theta=0.0, eps=1e-12):
+    """
+    Returns a (H,W) gaussian mask in [0,1], centered at (cx,cy).
+    Percentage defines sigma as percentage of resolution.
+    """
+    sigma_y = max(1.0, float(percentage) * float(H))
+    sigma_x = max(1.0, float(percentage) * float(W))
+
+    X, Y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+
+    ct = np.cos(theta)
+    st = np.sin(theta)
+    a = (ct * ct) / (2.0 * sigma_x * sigma_x + eps) + (st * st) / (2.0 * sigma_y * sigma_y + eps)
+    b = (-np.sin(2.0 * theta)) / (4.0 * sigma_x * sigma_x + eps) + (np.sin(2.0 * theta)) / (4.0 * sigma_y * sigma_y + eps)
+    c = (st * st) / (2.0 * sigma_x * sigma_x + eps) + (ct * ct) / (2.0 * sigma_y * sigma_y + eps)
+
+    G = np.exp(-(a * (X - cx) ** 2 + 2.0 * b * (X - cx) * (Y - cy) + c * (Y - cy) ** 2))
+    return G
+
+
+def event_fov_buffer(ev_foveated,pk,cx,cy,percentage,W,H,ts_default_us=None,rng=None,gaussian_cache=None,mode="resample_unique",):
+    """
+    Foveate events probabilistically and append into ev_foveated.
+
+    - Builds a gaussian keep-probability map centered at (cx,cy).
+    - For events in pk, computes keep_prob = gaussian[y,x].
+    - mode:
+        * "resample_unique" : probability-weighted resampling with replacement
+        * "bernoulli"       : independent per-event acceptance with probability
+    """
+
+    if pk is None or getattr(pk, "i", 0) <= 0:
+        return
+
+    if rng is None:
+        rng = np.random.default_rng()
+
+    i = int(pk.i)
+    xs = pk.x[:i].astype(np.int32, copy=False)
+    ys = pk.y[:i].astype(np.int32, copy=False)
+
+    valid = (0 <= xs) & (xs < int(W)) & (0 <= ys) & (ys < int(H))
+    if not np.any(valid):
+        return
+    xs = xs[valid]
+    ys = ys[valid]
+
+    # timestamps
+    if hasattr(pk, "ts"):
+        ts_all = pk.ts[:i][valid].astype(np.uint64, copy=False)
+    elif hasattr(pk, "t"):
+        ts_all = pk.t[:i][valid].astype(np.uint64, copy=False)
+    elif hasattr(pk, "t_us"):
+        ts_all = pk.t_us[:i][valid].astype(np.uint64, copy=False)
+    else:
+        if ts_default_us is None:
+            raise AttributeError("pk has no ts/t/t_us and ts_default_us was not provided.")
+        ts_all = np.full(xs.shape[0], int(ts_default_us), dtype=np.uint64)
+
+    ps_all = pk.p[:i][valid].astype(np.uint8, copy=False)
+
+    # gaussian map (cacheable)
+    if gaussian_cache is not None:
+        G = gaussian_cache
+    else:
+        G = gaussian_2d(cx, cy, float(percentage), int(H), int(W))
+
+    keep_prob = G[ys, xs].astype(np.float64, copy=False)
+    n = int(keep_prob.shape[0])
+    if n == 0:
+        return
+
+    if mode == "resample_unique":
+        s = float(keep_prob.sum())
+        if s <= 0.0:
+            return
+        pnorm = keep_prob / s
+        idx = rng.choice(n, size=n, replace=True, p=pnorm)
+        idx = np.unique(idx)
+
+    elif mode == "bernoulli":
+        u = rng.random(n)
+        idx = np.where(u < keep_prob)[0]
+        if idx.size == 0:
+            return
+
+    else:
+        raise ValueError(f"Unknown mode: {mode}")
+
+    # Build an ev-like object compatible with EventBuffer.increase_ev
+    class _Ev:
+        pass
+
+    ev = _Ev()
+    ev.x = xs[idx].astype(np.uint16, copy=False)
+    ev.y = ys[idx].astype(np.uint16, copy=False)
+    ev.p = ps_all[idx].astype(np.uint8, copy=False)
+    ev.ts = ts_all[idx].astype(np.uint64, copy=False)
+    ev.i = int(ev.x.shape[0])
+
+    ev_foveated.increase_ev(ev)
+
