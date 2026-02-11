@@ -1,18 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-helpers.py
+Alejandro Rodriguez-Garcia 01/02/2026
 
-Compatible with your current simulation_v.py call:
-    saliency_map[:], salmax_coords[:], probs_map = run_attention(
-        att_window, net_attention, device, (H, W), ATTENTION_PARAMS["num_pyr"], ATTENTION_PARAMS["beta"]
-    )
+    Adapted from CTU-EDNeuromorphic (Giulia D'Angelo). 
 
-Key fixes vs your current helpers:
-- Correct pyramid construction (each pyr has its own downscale factor).
-- Conv2d always receives a 4D tensor [B, C, H, W] (no more 5D errors).
-- net_def uses in_ch = num_pyr so pyramid channels match Conv input.
-- Optional mechanistic hook: if window is [T,H,W] or [T,1,H,W], we treat it as time bins.
-  (Still compatible with your [1,H,W] single-frame att_window.)
+    It implements an event-driven attention mechanism that transforms
+    DVS event windows into a multi-scale pyramid and processes them through a 
+    Conv2D + LIF (spiking) network with Von Mises kernels to generate a saliency
+    map.
+
 """
 
 import numpy as np

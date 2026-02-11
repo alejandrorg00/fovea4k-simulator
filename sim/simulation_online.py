@@ -420,8 +420,8 @@ def main():
                         str(OUT_DIRS["events_crops"] / f"ev_crop_{p:05d}.png"), 
                         utils.eventbuffer_to_image(ev_crop, ppsee.def_y, ppsee.def_x)
                         )
-                    # reset
-                    ev_crop = EventBuffer(sim_params["ev_buffer"])
+                    
+                    ev_crop = EventBuffer(sim_params["ev_buffer"]) # reset
                     
                     # ev_fov
                     ev_foveated.write(str(OUT_DIRS["events_fov"] / f"ev_fov_{p:05d}.dat"), width=ppsee.def_x, height=ppsee.def_y)
@@ -429,8 +429,8 @@ def main():
                         str(OUT_DIRS["events_fov"] / f"ev_fov_{p:05d}.png"),
                         utils.eventbuffer_to_image(ev_foveated, ppsee.def_y, ppsee.def_x)
                         )
-                    # reset
-                    ev_foveated = EventBuffer(sim_params["ev_buffer"])
+                    
+                    ev_foveated = EventBuffer(sim_params["ev_buffer"]) # reset
                     
                     ### luminance foveation
                     frame_lum = att_window.detach().cpu().numpy().squeeze(0)
