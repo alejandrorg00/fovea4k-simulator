@@ -1,4 +1,11 @@
 ### GITIGNORE ###
+
+# Datasets
+data/objects/toys4k_blend_files/
+
+# Generated outputs
+out/
+
 # Blender files
 # *.blend
 *.blend1

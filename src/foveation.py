@@ -1,3 +1,16 @@
+# -*- coding: utf-8 -*-
+"""
+Alejandro Rodriguez-Garcia 01/02/2026
+
+    This module implements foveation mechanisms for both image frames and event
+    streams, including centered cropping, Gaussian masking, and 
+    eccentricity-dependent multi-scale blurring. For DVS events, it provides 
+    deterministic ROI cropping around a fixation point and probabilistic 
+    foveation using a 2D Gaussian keep-probability map. The selected events are
+    repackaged into an EventBuffer-compatible structure for downstream 
+    neuromorphic processing.
+
+"""
 import numpy as np
 import cv2
 

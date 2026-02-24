@@ -40,7 +40,7 @@ DEFAULT_OBJ_ID = "obj_00001"
 DEFAULT_DATASET_TYPE = "toys"
 DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
 DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "online"
-DEFAULT_PARAM_PATH = SIM_DIR / "datagen_off_params.json"
+DEFAULT_PARAM_PATH = SIM_DIR / "datagen_on_params.json"
 DEFAULT_GPU = 1
 DEFAULT_SEED = 0
 
