@@ -83,25 +83,24 @@ def resolve_existing_dir(raw_path: str) -> Path:
     raise FileNotFoundError(f"Objects directory not found: {raw_path}")
 
 
-def get_id_info(obj_path: Path, dataset_type: str, objects_root: Path) -> tuple[str, str, str]:
+def get_id_info(obj_path: Path, dataset_type: str, objects_root: Path) -> tuple[str, str]:
     rel = obj_path.relative_to(objects_root)
     parts = rel.parts
     if dataset_type == "toys":
         if len(parts) < 3:
-            return "unknown", obj_path.stem, obj_path.stem
-        # expected structure for example dataset: <split>/<category>/<sample>/<sample>.blend
-        return parts[-3], parts[-2], obj_path.stem
+            return "unknown", obj_path.stem
+        return parts[-3], parts[-2]
     if dataset_type == "modelnet":
         if len(parts) < 2:
-            return "unknown", obj_path.stem, obj_path.stem
-        return parts[-2], obj_path.stem, obj_path.stem
+            return "unknown", obj_path.stem
+        return parts[-2], obj_path.stem
     if dataset_type == "shapenet":
         if len(parts) < 3:
-            return "unknown", obj_path.stem, obj_path.stem
-        return parts[-3], parts[-2], obj_path.stem
+            return "unknown", obj_path.stem
+        return parts[-3], parts[-2]
     if len(parts) >= 2:
-        return parts[-2], obj_path.stem, obj_path.stem
-    return "unknown", obj_path.stem, obj_path.stem
+        return parts[-2], obj_path.stem
+    return "unknown", obj_path.stem
 
 
 def discover_objects(objects_dir: Path, index_json: str | None) -> list[Path]:
@@ -136,15 +135,9 @@ def discover_objects(objects_dir: Path, index_json: str | None) -> list[Path]:
 
 
 def make_obj_id(index: int, obj_path: Path, objects_root: Path, dataset_type: str) -> str:
-    category, object_sample, _ = get_id_info(obj_path, dataset_type, objects_root)
-    safe = f"{category}_{object_sample}".replace(" ", "_").replace("-", "_")
+    category, object_id = get_id_info(obj_path, dataset_type, objects_root)
+    safe = f"{category}_{object_id}".replace(" ", "_").replace("-", "_")
     return f"obj_{index:05d}_{safe}"
-
-
-def make_view_id(obj_id: str, azimuth: float, elevation: float) -> str:
-    az = int(round(float(azimuth) * 10.0))
-    el = int(round(float(elevation) * 10.0))
-    return f"{obj_id}_az{az:+05d}_el{el:+05d}".replace("+", "p").replace("-", "m")
 
 
 def run_blender(
@@ -242,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     run_counter = 0
 
     for obj_idx, obj_path in enumerate(objects, start=1):
-        category, object_sample, object_name = get_id_info(obj_path, args.dataset_type, objects_dir)
+        category, object_name = get_id_info(obj_path, args.dataset_type, objects_dir)
         obj_id = make_obj_id(obj_idx, obj_path, objects_dir, args.dataset_type)
         for az in args.azimuths:
             for el in args.elevations:
@@ -266,7 +259,6 @@ def main(argv: list[str] | None = None) -> int:
                     debug=args.debug,
                 )
                 status = "ok" if ret == 0 else "failed"
-                view_id = make_view_id(obj_id, float(az), float(el))
 
                 run_rows.append(
                     {
@@ -276,12 +268,10 @@ def main(argv: list[str] | None = None) -> int:
                         "return_code": ret,
                         "seed": args.seed,
                         "dataset_type": args.dataset_type,
-                        "object_category": category,
-                        "object_sample": object_sample,
+                        "category": category,
                         "object_name": object_name,
                         "object_path": str(obj_path),
-                        "object_id": obj_id,
-                        "view_id": view_id,
+                        "obj_id": obj_id,
                         "azimuth_deg": float(az),
                         "elevation_deg": float(el),
                         "runtime_s": f"{runtime_s:.4f}",
@@ -298,12 +288,10 @@ def main(argv: list[str] | None = None) -> int:
                         {
                             "sweep_name": sweep_name,
                             "run_id": run_id,
-                            "object_id": obj_id,
-                            "object_category": category,
-                            "object_sample": object_sample,
+                            "obj_id": obj_id,
+                            "category": category,
                             "object_name": object_name,
                             "seed": args.seed,
-                            "view_id": view_id,
                             "azimuth_deg": float(az),
                             "elevation_deg": float(el),
                             "file_group": infer_file_group(produced_file),
@@ -314,8 +302,8 @@ def main(argv: list[str] | None = None) -> int:
     metadata_path = sweep_dir / "metadata.csv"
     with metadata_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(run_rows[0].keys()) if run_rows else [
-            "sweep_name", "run_id", "status", "return_code", "seed", "dataset_type", "object_category",
-            "object_sample", "object_name", "object_path", "object_id", "view_id", "azimuth_deg", "elevation_deg", "runtime_s", "started_at_utc", "log_path"
+            "sweep_name", "run_id", "status", "return_code", "seed", "dataset_type", "category",
+            "object_name", "object_path", "obj_id", "azimuth_deg", "elevation_deg", "runtime_s", "started_at_utc", "log_path"
         ])
         writer.writeheader()
         writer.writerows(run_rows)
@@ -323,65 +311,10 @@ def main(argv: list[str] | None = None) -> int:
     dataset_index_path = sweep_dir / "dataset_sweep_id.csv"
     with dataset_index_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(file_rows[0].keys()) if file_rows else [
-            "sweep_name", "run_id", "object_id", "object_category", "object_sample", "object_name", "seed", "view_id", "azimuth_deg", "elevation_deg", "file_group", "file_relpath"
+            "sweep_name", "run_id", "obj_id", "category", "object_name", "seed", "azimuth_deg", "elevation_deg", "file_group", "file_relpath"
         ])
         writer.writeheader()
         writer.writerows(file_rows)
-
-    dataloader_index_path = sweep_dir / "dataloader_index.csv"
-    with dataloader_index_path.open("w", newline="", encoding="utf-8") as f:
-        fieldnames = [
-            "sweep_name",
-            "run_id",
-            "view_id",
-            "object_id",
-            "object_category",
-            "object_sample",
-            "object_name",
-            "dataset_type",
-            "seed",
-            "azimuth_deg",
-            "elevation_deg",
-            "status",
-            "rgb_fov_blur_dir",
-            "rgb_fov_black_dir",
-            "rgb_crops_dir",
-            "lum_fov_blur_dir",
-            "lum_fov_black_dir",
-            "lum_crops_dir",
-            "events_fov_dir",
-            "events_crops_dir",
-            "log_path",
-        ]
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in run_rows:
-            run_dir_rel = Path("runs") / row["run_id"]
-            writer.writerow(
-                {
-                    "sweep_name": row["sweep_name"],
-                    "run_id": row["run_id"],
-                    "view_id": row["view_id"],
-                    "object_id": row["object_id"],
-                    "object_category": row["object_category"],
-                    "object_sample": row["object_sample"],
-                    "object_name": row["object_name"],
-                    "dataset_type": row["dataset_type"],
-                    "seed": row["seed"],
-                    "azimuth_deg": row["azimuth_deg"],
-                    "elevation_deg": row["elevation_deg"],
-                    "status": row["status"],
-                    "rgb_fov_blur_dir": str(run_dir_rel / "RGB" / "fov_blur"),
-                    "rgb_fov_black_dir": str(run_dir_rel / "RGB" / "fov_black"),
-                    "rgb_crops_dir": str(run_dir_rel / "RGB" / "crops"),
-                    "lum_fov_blur_dir": str(run_dir_rel / "LUM" / "fov_blur"),
-                    "lum_fov_black_dir": str(run_dir_rel / "LUM" / "fov_black"),
-                    "lum_crops_dir": str(run_dir_rel / "LUM" / "crops"),
-                    "events_fov_dir": str(run_dir_rel / "EVENTS" / "fov_events"),
-                    "events_crops_dir": str(run_dir_rel / "EVENTS" / "crops"),
-                    "log_path": row["log_path"],
-                }
-            )
 
     summary_path = sweep_dir / "runs.log"
     with summary_path.open("w", encoding="utf-8") as f:
@@ -395,13 +328,11 @@ def main(argv: list[str] | None = None) -> int:
         f.write(f"failed={fail}\n")
         f.write(f"metadata_csv={metadata_path.name}\n")
         f.write(f"dataset_index_csv={dataset_index_path.name}\n")
-        f.write(f"dataloader_index_csv={dataloader_index_path.name}\n")
 
     print(f"Sweep complete: {sweep_name}")
     print(f"Runs: {len(run_rows)}, ok: {sum(1 for r in run_rows if r['status'] == 'ok')}, failed: {sum(1 for r in run_rows if r['status'] != 'ok')}")
     print(f"Metadata: {metadata_path}")
     print(f"Dataset index: {dataset_index_path}")
-    print(f"Dataloader index: {dataloader_index_path}")
     return 0 if all(r["status"] == "ok" for r in run_rows) else 1
 
 
