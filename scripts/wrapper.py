@@ -1,51 +1,46 @@
-#!/usr/bin/env python3
-"""Structured orientation sweep wrapper for sim/simulation_online.py."""
+# -*- coding: utf-8 -*-
+"""
+
+
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
 import json
-import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
 
 CODES_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = CODES_DIR.parent
 SIM_DIR = PROJECT_DIR / "sim"
 SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 
-DEFAULT_OBJECTS_DIR = PROJECT_DIR / "data" / "objects" / "example"
+DEFAULT_OBJECTS_DIR = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
-DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online" / "sweeps"
-DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict_example.json"
-DEFAULT_AZIMUTHS = (60.0, 120.0, 180.0, 270.0, 360.0)
-DEFAULT_ELEVATIONS = (30.0, 60.0, 90.0)
-
-def shell_quote(arg: str) -> str:
-    if not arg:
-        return '""'
-    if any(ch in arg for ch in [' ', '\t', '"']):
-        return '"' + arg.replace('"', '\"') + '"'
-    return arg
+DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
+DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json"
+DEFAULT_AZIMUTHS = (315,)
+DEFAULT_ELEVATIONS = (30,)
 
 
-def resolve_sweep_name(sweep_name: str | None) -> str:
-    if sweep_name:
-        return sweep_name
-    return f"sweep_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
-
+def resolve_sweep_name(seed: int) -> str:
+    return f"sweep_{seed:05d}"
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run online simulation sweep over orientation grid.")
+    parser = argparse.ArgumentParser(description="Run simulation sweep over orientation grid.")
     parser.add_argument("--sweep_name", default=None, help="Name for this sweep folder.")
     parser.add_argument("--seed", type=int, default=0, help="Single seed reused for every run.")
-    parser.add_argument("--blender_bin", default="blender", help="Blender executable path.")
     parser.add_argument("--objects_dir", default=str(DEFAULT_OBJECTS_DIR), help="Dataset root containing category folders.")
-    parser.add_argument("--index_json", default=str(DEFAULT_INDEX_JSON), help="Dataset index JSON (default: data/jsons/toys_dict.json). Use empty string to disable.")
+    parser.add_argument(
+        "--index_json",
+        default=str(DEFAULT_INDEX_JSON),
+        help="Dataset index JSON. Use empty string to disable.",
+    )
     parser.add_argument("--start", type=int, default=0, help="Start index over indexed object list.")
     parser.add_argument("--end", type=int, default=None, help="End index (exclusive) over indexed object list.")
     parser.add_argument("--sweep_root", default=str(DEFAULT_SWEEP_ROOT), help="Root output folder for sweeps.")
@@ -75,7 +70,13 @@ def resolve_existing_dir(raw_path: str) -> Path:
     if not candidate.is_absolute():
         probes.extend([PROJECT_DIR / candidate, Path.cwd() / candidate])
     if candidate == DEFAULT_OBJECTS_DIR:
-        probes.extend([FALLBACK_OBJECTS_DIR, Path.cwd() / "data" / "objects" / "example", Path.cwd() / "data" / "example"])
+        probes.extend(
+            [
+                FALLBACK_OBJECTS_DIR,
+                Path.cwd() / "data" / "objects" / "example",
+                Path.cwd() / "data" / "example",
+            ]
+        )
 
     for p in probes:
         if p.exists() and p.is_dir():
@@ -89,7 +90,7 @@ def get_id_info(obj_path: Path, dataset_type: str, objects_root: Path) -> tuple[
     if dataset_type == "toys":
         if len(parts) < 3:
             return "unknown", obj_path.stem, obj_path.stem
-        # expected structure for example dataset: <split>/<category>/<sample>/<sample>.blend
+        # expected: <split>/<category>/<sample>/<sample>.blend
         return parts[-3], parts[-2], obj_path.stem
     if dataset_type == "modelnet":
         if len(parts) < 2:
@@ -137,18 +138,16 @@ def discover_objects(objects_dir: Path, index_json: str | None) -> list[Path]:
 
 def make_obj_id(index: int, obj_path: Path, objects_root: Path, dataset_type: str) -> str:
     category, object_sample, _ = get_id_info(obj_path, dataset_type, objects_root)
-    safe = f"{category}_{object_sample}".replace(" ", "_").replace("-", "_")
-    return f"obj_{index:05d}_{safe}"
+    # safe = f"{category}_{object_sample}".replace(" ", "_").replace("-", "_")
+    # return f"obj_{index:05d}_{safe}"
+    return f"obj_{index:05d}"
+
+def format_rot_folder(elevation: float, azimuth: float) -> str:
+    # Exact format requested: rot_el+030.0_az+060.0 (order el then az; always sign; 1 decimal; width 5 incl sign)
+    return f"rot_el{elevation:+05.1f}_az{azimuth:+05.1f}"
 
 
-def make_view_id(obj_id: str, azimuth: float, elevation: float) -> str:
-    az = int(round(float(azimuth) * 10.0))
-    el = int(round(float(elevation) * 10.0))
-    return f"{obj_id}_az{az:+05d}_el{el:+05d}".replace("+", "p").replace("-", "m")
-
-
-def run_blender(
-    blender_bin: str,
+def run_simulation_python(
     run_dir: Path,
     obj_path: Path,
     obj_id: str,
@@ -159,14 +158,12 @@ def run_blender(
     elevation: float,
     param_path: Path,
     debug: bool,
-) -> tuple[int, float, Path]:
-    log_path = run_dir / "run.log"
-    cmd = [
-        blender_bin,
-        "--background",
-        "--python",
-        str(SIMULATION_SCRIPT),
-        "--",
+) -> tuple[int, float]:
+    """
+    Run simulation_online.py with current interpreter. No logs are written.
+    Returns (return_code, runtime_s).
+    """
+    sim_args = [
         "--obj_id",
         obj_id,
         "--dataset_type",
@@ -187,46 +184,29 @@ def run_blender(
         str(elevation),
     ]
     if debug:
-        cmd.append("--debug")
+        sim_args.append("--debug")
 
-    cmd_str = " ".join(shell_quote(x) for x in cmd)
+    # Keep Blender-style separator for compatibility with existing scripts
+    cmd = [sys.executable, str(SIMULATION_SCRIPT), "--", *sim_args]
+
     start = time.perf_counter()
-    with log_path.open("w", encoding="utf-8") as lf:
-        lf.write("COMMAND:\n")
-        lf.write(cmd_str + "\n\n")
-    ret = os.system(f"{cmd_str} >> {shell_quote(str(log_path))} 2>&1")
+    p = subprocess.run(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
     runtime_s = time.perf_counter() - start
-    return int(ret), runtime_s, log_path
-
-
-def collect_run_files(run_root: Path) -> Iterable[Path]:
-    for path in sorted(run_root.rglob("*")):
-        if path.is_file():
-            yield path
-
-
-def infer_file_group(path: Path) -> str:
-    parts = set(path.parts)
-    if "RGB" in parts:
-        return "rgb"
-    if "EVENTS" in parts:
-        return "events"
-    if "LUM" in parts:
-        return "luminance"
-    if "DEBUG" in parts:
-        return "debug"
-    if path.suffix == ".dat":
-        return "signals"
-    return "other"
+    return int(p.returncode), runtime_s
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+
     sweep_root = Path(args.sweep_root)
-    sweep_name = resolve_sweep_name(args.sweep_name)
+    sweep_name = resolve_sweep_name(args.seed)
     sweep_dir = sweep_root / sweep_name
-    runs_dir = sweep_dir / "runs"
-    runs_dir.mkdir(parents=True, exist_ok=True)
+    sweep_dir.mkdir(parents=True, exist_ok=True)
 
     objects_dir = resolve_existing_dir(args.objects_dir)
     objects_all = discover_objects(objects_dir, args.index_json)
@@ -236,24 +216,41 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[wrapper] objects_dir={objects_dir}")
     print(f"[wrapper] objects_total={len(objects_all)} selected=[{start}:{end}] -> {len(objects)}")
+    print(f"[wrapper] python={sys.executable}")
 
-    run_rows = []
-    file_rows = []
-    run_counter = 0
+    # Requested metadata schema
+    fieldnames = [
+        "sweep_name",
+        "dataset_type",
+        "status",
+        "seed",
+        "object_id",
+        "objrct_category",   # (typo kept exactly as requested)
+        "object_sample",
+        "view_id",           # rot_el+030.0_az+060.0
+        "elevation_deg",
+        "azimut_deg",        # (typo kept exactly as requested)
+        "runtime_s",
+        "started_at_utc",
+    ]
+
+    run_rows: list[dict] = []
 
     for obj_idx, obj_path in enumerate(objects, start=1):
-        category, object_sample, object_name = get_id_info(obj_path, args.dataset_type, objects_dir)
+        category, object_sample, _object_name = get_id_info(obj_path, args.dataset_type, objects_dir)
         obj_id = make_obj_id(obj_idx, obj_path, objects_dir, args.dataset_type)
+
         for az in args.azimuths:
             for el in args.elevations:
-                run_counter += 1
-                run_id = f"run_{run_counter:05d}"
-                run_dir = runs_dir / run_id
+                rot_folder = format_rot_folder(float(el), float(az))
+
+                # New layout: sweep/object/rot/seed/
+                run_dir = sweep_dir / obj_id / rot_folder
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 started_at = datetime.now(timezone.utc).isoformat()
-                ret, runtime_s, log_path = run_blender(
-                    blender_bin=args.blender_bin,
+
+                ret, runtime_s = run_simulation_python(
                     run_dir=run_dir,
                     obj_path=obj_path,
                     obj_id=obj_id,
@@ -265,144 +262,41 @@ def main(argv: list[str] | None = None) -> int:
                     param_path=Path(args.param_path),
                     debug=args.debug,
                 )
+
                 status = "ok" if ret == 0 else "failed"
-                view_id = make_view_id(obj_id, float(az), float(el))
 
                 run_rows.append(
                     {
                         "sweep_name": sweep_name,
-                        "run_id": run_id,
-                        "status": status,
-                        "return_code": ret,
-                        "seed": args.seed,
                         "dataset_type": args.dataset_type,
-                        "object_category": category,
-                        "object_sample": object_sample,
-                        "object_name": object_name,
-                        "object_path": str(obj_path),
+                        "status": status,
+                        "seed": args.seed,
                         "object_id": obj_id,
-                        "view_id": view_id,
-                        "azimuth_deg": float(az),
+                        "objrct_category": category,
+                        "object_sample": object_sample,
+                        "view_id": rot_folder,
                         "elevation_deg": float(el),
+                        "azimut_deg": float(az),
                         "runtime_s": f"{runtime_s:.4f}",
                         "started_at_utc": started_at,
-                        "log_path": str(log_path.relative_to(sweep_dir)),
                     }
                 )
 
-                if ret != 0:
-                    continue
-
-                for produced_file in collect_run_files(run_dir):
-                    file_rows.append(
-                        {
-                            "sweep_name": sweep_name,
-                            "run_id": run_id,
-                            "object_id": obj_id,
-                            "object_category": category,
-                            "object_sample": object_sample,
-                            "object_name": object_name,
-                            "seed": args.seed,
-                            "view_id": view_id,
-                            "azimuth_deg": float(az),
-                            "elevation_deg": float(el),
-                            "file_group": infer_file_group(produced_file),
-                            "file_relpath": str(produced_file.relative_to(sweep_dir)),
-                        }
-                    )
-
+    # ONLY metadata.csv
     metadata_path = sweep_dir / "metadata.csv"
     with metadata_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(run_rows[0].keys()) if run_rows else [
-            "sweep_name", "run_id", "status", "return_code", "seed", "dataset_type", "object_category",
-            "object_sample", "object_name", "object_path", "object_id", "view_id", "azimuth_deg", "elevation_deg", "runtime_s", "started_at_utc", "log_path"
-        ])
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(run_rows)
 
-    dataset_index_path = sweep_dir / "dataset_sweep_id.csv"
-    with dataset_index_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(file_rows[0].keys()) if file_rows else [
-            "sweep_name", "run_id", "object_id", "object_category", "object_sample", "object_name", "seed", "view_id", "azimuth_deg", "elevation_deg", "file_group", "file_relpath"
-        ])
-        writer.writeheader()
-        writer.writerows(file_rows)
-
-    dataloader_index_path = sweep_dir / "dataloader_index.csv"
-    with dataloader_index_path.open("w", newline="", encoding="utf-8") as f:
-        fieldnames = [
-            "sweep_name",
-            "run_id",
-            "view_id",
-            "object_id",
-            "object_category",
-            "object_sample",
-            "object_name",
-            "dataset_type",
-            "seed",
-            "azimuth_deg",
-            "elevation_deg",
-            "status",
-            "rgb_fov_blur_dir",
-            "rgb_fov_black_dir",
-            "rgb_crops_dir",
-            "lum_fov_blur_dir",
-            "lum_fov_black_dir",
-            "lum_crops_dir",
-            "events_fov_dir",
-            "events_crops_dir",
-            "log_path",
-        ]
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in run_rows:
-            run_dir_rel = Path("runs") / row["run_id"]
-            writer.writerow(
-                {
-                    "sweep_name": row["sweep_name"],
-                    "run_id": row["run_id"],
-                    "view_id": row["view_id"],
-                    "object_id": row["object_id"],
-                    "object_category": row["object_category"],
-                    "object_sample": row["object_sample"],
-                    "object_name": row["object_name"],
-                    "dataset_type": row["dataset_type"],
-                    "seed": row["seed"],
-                    "azimuth_deg": row["azimuth_deg"],
-                    "elevation_deg": row["elevation_deg"],
-                    "status": row["status"],
-                    "rgb_fov_blur_dir": str(run_dir_rel / "RGB" / "fov_blur"),
-                    "rgb_fov_black_dir": str(run_dir_rel / "RGB" / "fov_black"),
-                    "rgb_crops_dir": str(run_dir_rel / "RGB" / "crops"),
-                    "lum_fov_blur_dir": str(run_dir_rel / "LUM" / "fov_blur"),
-                    "lum_fov_black_dir": str(run_dir_rel / "LUM" / "fov_black"),
-                    "lum_crops_dir": str(run_dir_rel / "LUM" / "crops"),
-                    "events_fov_dir": str(run_dir_rel / "EVENTS" / "fov_events"),
-                    "events_crops_dir": str(run_dir_rel / "EVENTS" / "crops"),
-                    "log_path": row["log_path"],
-                }
-            )
-
-    summary_path = sweep_dir / "runs.log"
-    with summary_path.open("w", encoding="utf-8") as f:
-        ok = sum(1 for row in run_rows if row["status"] == "ok")
-        fail = len(run_rows) - ok
-        f.write(f"sweep_name={sweep_name}\n")
-        f.write(f"objects_dir={objects_dir}\n")
-        f.write(f"objects_selected={len(objects)}\n")
-        f.write(f"total_runs={len(run_rows)}\n")
-        f.write(f"ok={ok}\n")
-        f.write(f"failed={fail}\n")
-        f.write(f"metadata_csv={metadata_path.name}\n")
-        f.write(f"dataset_index_csv={dataset_index_path.name}\n")
-        f.write(f"dataloader_index_csv={dataloader_index_path.name}\n")
+    ok = sum(1 for r in run_rows if r["status"] == "ok")
+    fail = len(run_rows) - ok
 
     print(f"Sweep complete: {sweep_name}")
-    print(f"Runs: {len(run_rows)}, ok: {sum(1 for r in run_rows if r['status'] == 'ok')}, failed: {sum(1 for r in run_rows if r['status'] != 'ok')}")
+    print(f"Runs: {len(run_rows)}, ok: {ok}, failed: {fail}")
     print(f"Metadata: {metadata_path}")
-    print(f"Dataset index: {dataset_index_path}")
-    print(f"Dataloader index: {dataloader_index_path}")
-    return 0 if all(r["status"] == "ok" for r in run_rows) else 1
+
+    return 0 if fail == 0 else 1
 
 
 if __name__ == "__main__":

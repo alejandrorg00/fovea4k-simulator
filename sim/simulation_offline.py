@@ -84,7 +84,6 @@ def main():
         Path(args.output_path)
         / str(args.obj_id)
         / f"rot_el{args.base_elev:+06.1f}_az{args.base_azim:+06.1f}"
-        / f"seed_{args.seed:05d}"
         )
     
     # Define all leaf directories once
