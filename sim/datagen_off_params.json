@@ -61,7 +61,7 @@
   },
 
   "Simulation": {
-    "num_frames": 500,
+    "num_frames": 7500,
     "fps": 1000,
     "ev_buffer": 0,
 

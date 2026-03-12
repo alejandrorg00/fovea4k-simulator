@@ -30,7 +30,7 @@ import utils
 from dvs_sensor_blender import Blender_DvsSensor
 from event_buffer import EventBuffer
 from event_display import EventDisplay
-from att_module import initialise_attention, run_attention
+from att_module import initialise_attention, run_attention, draw_peak_arrow, make_attention_debug_panel
 from foveation import foveate_crop, foveate_black, foveate_blur, event_crop_buffer, event_fov_buffer
 
 # ----------------------------
@@ -38,8 +38,8 @@ from foveation import foveate_crop, foveate_black, foveate_blur, event_crop_buff
 # ----------------------------
 DEFAULT_OBJ_ID = "obj_00001"
 DEFAULT_DATASET_TYPE = "toys"
-DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
-DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "online"
+DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
+DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online"
 DEFAULT_PARAM_PATH = SIM_DIR / "datagen_on_params.json"
 DEFAULT_GPU = 1
 DEFAULT_SEED = 0
@@ -77,15 +77,15 @@ def main():
     ### DEBUG MODE
     # ----------------------------
     # DEBUG_MODE = args.debug
-    DEBUG_MODE = True
+    DEBUG_MODE = False
     
     # ----------------------------
     # Output directory structure
     # ----------------------------
     OUT_RUN = (
         Path(args.output_path)
-        / str(args.obj_id)
-        / f"rot_el{args.base_elev:+06.1f}_az{args.base_azim:+06.1f}"
+        # / str(args.obj_id)
+        # / f"rot_el{args.base_elev:+06.1f}_az{args.base_azim:+06.1f}"
         )
     
     # Define all leaf directories once
@@ -119,6 +119,7 @@ def main():
         DEBUG_DIRS = {
             "debug_rgb":   OUT_DEBUG / "RGB_VIS",
             "debug_event": OUT_DEBUG / "EVENT_VIS",
+            "debug_att":   OUT_DEBUG / "ATT_VIS",
         }
 
         for d in DEBUG_DIRS.values():
@@ -229,12 +230,21 @@ def main():
 
     # Noise thresholds
     ppsee.init_thresholds()
-    NOISE_POS = PROJECT_DIR / "data" / "lux" / dvs_params["noise_pos"]
-    NOISE_NEG = PROJECT_DIR / "data" / "lux" / dvs_params["noise_neg"]
-    if os.path.exists(NOISE_POS) and os.path.exists(NOISE_NEG):
-        ppsee.init_bgn_hist(NOISE_POS, NOISE_NEG)
+
+    noise_pos_name = str(dvs_params.get("noise_pos", "")).strip()
+    noise_neg_name = str(dvs_params.get("noise_neg", "")).strip()
+
+    if noise_pos_name and noise_neg_name:
+        NOISE_POS = PROJECT_DIR / "data" / "lux" / noise_pos_name
+        NOISE_NEG = PROJECT_DIR / "data" / "lux" / noise_neg_name
+
+        if NOISE_POS.exists() and NOISE_NEG.exists():
+            ppsee.init_bgn_hist(str(NOISE_POS), str(NOISE_NEG))
+            print(f"Using measured noise histograms:\n  {NOISE_POS}\n  {NOISE_NEG}")
+        else:
+            print("WARNING: noise histogram files not found; using bgnp/bgnn only")
     else:
-        print("WARNING: noise hist files not found; continuing without init_bgn_hist")
+        print("INFO: noise histograms disabled; using bgnp/bgnn only")
 
     # Render camera
     if ppsee.cam.name not in scn.collection.objects:
@@ -340,7 +350,7 @@ def main():
         # ----------------------------
         
         # Convert the image from uint8, such that 255 = 1e4, representing 10 klux
-        L = cv2.cvtColor(im_bgr, cv2.COLOR_RGB2LUV)[:, :, 0] / 255.0 * 1e4
+        L = cv2.cvtColor(im_bgr, cv2.COLOR_BGR2LUV)[:, :, 0] / 255.0 * 1e4
         
         if not dvs_initialized:
             # initialize the internal state of the DVS with a reference image
@@ -393,7 +403,7 @@ def main():
                 
                 # End of fixation: compute next attention peak
                 if dvs_fixation_elapsed >= int(round(float(attp["fixation_time"]) * 1e6)):
-                    saliency_map[:], salmax_coords[:], probs_map = run_attention(
+                    saliency_map[:], salmax_coords[:], probs_map,_,_ = run_attention(
                         att_window, 
                         net_attention, 
                         device,
@@ -402,6 +412,15 @@ def main():
                         float(attp["beta"]))
                 
                     att_x, att_y = int(salmax_coords[1]), int(salmax_coords[0])
+                    
+                    ### ATTENTION DEBUG
+                    if DEBUG_MODE:
+                        raw_u8 = att_window.detach().cpu().numpy().squeeze(0)
+                        raw_u8 = np.clip(raw_u8, 0, 255).astype(np.uint8)
+                        att_panel = make_attention_debug_panel(raw_u8, saliency_map, probs_map, att_x, att_y)
+                        cv2.imwrite(str(DEBUG_DIRS["debug_att"] / f"att_{p:05d}.png"), att_panel)
+                        cv2.imshow("Attention debug", att_panel)
+                        cv2.waitKey(1)
 
                     
                     #################
@@ -487,7 +506,7 @@ def main():
                     
                     # foveation blur
                     color_fov_blur = foveate_blur(
-                        frame_lum, 
+                        im_bgr, 
                         ppsee.def_x // 2, 
                         ppsee.def_y // 2,
                         sigma0=float(fovp["sigma0"]), 
@@ -587,7 +606,7 @@ def main():
                             )
         utils.pngs_to_gif(DEBUG_DIRS["debug_rgb"], DEBUG_DIRS["debug_rgb"] / "render_rgbs.gif", fps=20.0, pattern="frame_*.png")
         utils.pngs_to_gif(DEBUG_DIRS["debug_event"] , DEBUG_DIRS["debug_event"] / "render_events.gif", fps=20.0, pattern="events_*.png")
-        
+        utils.pngs_to_gif(DEBUG_DIRS["debug_att"], DEBUG_DIRS["debug_att"] / "attention_debug.gif", fps=20.0, pattern="att_*.png")
 if __name__ == "__main__":
     main()
     

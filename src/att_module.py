@@ -239,15 +239,26 @@ def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
     Then runs Conv+LIF on [N, num_pyr, H, W].
 
     Compatible with your current att_window: [1,H,W] with 0/255 events.
-    """
 
+    Returns
+    -------
+    sal_vis : np.ndarray, uint8, shape [H, W]
+        Saliency map normalized for visualization.
+    salmax_coords : tuple
+        (row, col) coordinates of selected peak.
+    probs_vis : np.ndarray, uint8, shape [H, W]
+        Probability map normalized for visualization.
+    sal_raw : np.ndarray, float32, shape [H, W]
+        Raw saliency/grouping map before visualization normalization.
+    probs_raw : np.ndarray, float32, shape [H, W]
+        Raw fixation probability map before visualization normalization.
+    """
 
     H, W = int(resolution[0]), int(resolution[1])
     num_pyr = int(num_pyr)
 
     # 1) standardize
     X1, mode = _standardize_window_to_4d(window, device=device)  # [N,1,H,W]
-    N = X1.shape[0]
 
     # normalize if 0..255
     if X1.max() > 1.5:
@@ -286,7 +297,6 @@ def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
     salmap_torch = out_sum.squeeze(0).squeeze(0) # [H,W]
 
     # 5) fixation distribution
-    # NOTE: remove "probs = probs - probs.min()" (breaks distribution)
     if float(beta) <= 0.0:
         idx = torch.argmax(salmap_torch).item()
         salmax_coords = np.unravel_index(idx, (H, W))
@@ -300,19 +310,88 @@ def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
         idx = torch.multinomial(probs, 1).item()
         salmax_coords = np.unravel_index(idx, (H, W))
 
-    # 6) normalize for visualization
-    sal_np = salmap_torch.detach().cpu().numpy()
-    den = sal_np.max() - sal_np.min()
+    # 6) raw maps for evaluation
+    sal_raw = salmap_torch.detach().cpu().numpy().astype(np.float32)
+    probs_raw = probs.view(H, W).detach().cpu().numpy().astype(np.float32)
+
+    # 7) normalize for visualization
+    den = sal_raw.max() - sal_raw.min()
     if den < 1e-8:
         sal_vis = np.zeros((H, W), dtype=np.uint8)
     else:
-        sal_vis = ((sal_np - sal_np.min()) / (den + 1e-8) * 255.0).astype(np.uint8)
+        sal_vis = ((sal_raw - sal_raw.min()) / (den + 1e-8) * 255.0).astype(np.uint8)
 
-    probs_map = probs.view(H, W).detach().cpu().numpy()
-    denp = probs_map.max() - probs_map.min()
+    denp = probs_raw.max() - probs_raw.min()
     if denp < 1e-8:
         probs_vis = np.zeros((H, W), dtype=np.uint8)
     else:
-        probs_vis = ((probs_map - probs_map.min()) / (denp + 1e-8) * 255.0).astype(np.uint8)
+        probs_vis = ((probs_raw - probs_raw.min()) / (denp + 1e-8) * 255.0).astype(np.uint8)
 
-    return sal_vis, salmax_coords, probs_vis
+    return sal_vis, salmax_coords, probs_vis, sal_raw, probs_raw
+
+# Debug helpers
+def draw_peak_arrow(im_bgr, peak_x, peak_y, color=(255, 255, 255),
+                    circle_r=6, circle_thick=2, arrow_thick=2, tip_length=0.2):
+    """
+    Dibuja círculo y flecha desde el centro hacia el punto atencional.
+    """
+    H, W = im_bgr.shape[:2]
+    cx, cy = W // 2, H // 2
+    px, py = int(peak_x), int(peak_y)
+
+    cv2.circle(im_bgr, (px, py), circle_r, color, circle_thick)
+    cv2.arrowedLine(im_bgr, (cx, cy), (px, py), color, arrow_thick, tipLength=tip_length)
+    return im_bgr
+
+
+def make_attention_debug_panel(raw_frame_u8, saliency_map_f32, probs_map, peak_x, peak_y):
+    """
+    Construye un panel horizontal con:
+      1) events window
+      2) saliency map
+      3) probability map
+    Devuelve imagen BGR lista para guardar o mostrar.
+    """
+    if not isinstance(raw_frame_u8, np.ndarray):
+        raw_frame_u8 = np.asarray(raw_frame_u8)
+    if raw_frame_u8.dtype != np.uint8:
+        raw_frame_u8 = np.clip(raw_frame_u8, 0, 255).astype(np.uint8)
+
+    H, W = raw_frame_u8.shape[:2]
+
+    # Events window
+    events_vis = cv2.applyColorMap(raw_frame_u8, cv2.COLORMAP_JET)
+    events_vis = draw_peak_arrow(events_vis, peak_x, peak_y, color=(255, 255, 255))
+    cv2.putText(events_vis, "Events", (10, 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+
+    # Saliency map
+    sal_u8 = cv2.normalize(saliency_map_f32, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    cmap = getattr(cv2, "COLORMAP_PARULA", cv2.COLORMAP_VIRIDIS)
+    sal_vis = cv2.applyColorMap(sal_u8, cmap)
+    sal_vis = draw_peak_arrow(sal_vis, peak_x, peak_y, color=(255, 255, 255))
+    cv2.putText(sal_vis, "Saliency", (10, 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+
+    # Probability map
+    if not isinstance(probs_map, np.ndarray):
+        probs_map = np.asarray(probs_map)
+    if probs_map.dtype != np.uint8:
+        probs_u8 = cv2.normalize(probs_map, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    else:
+        probs_u8 = probs_map
+
+    prob_vis = cv2.applyColorMap(probs_u8, cv2.COLORMAP_HOT)
+    prob_vis = draw_peak_arrow(prob_vis, peak_x, peak_y, color=(255, 255, 255))
+    cv2.putText(prob_vis, "Probs", (10, 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+
+    panel = np.hstack([events_vis, sal_vis, prob_vis])
+    return panel
+
+
+def save_attention_debug(panel_bgr, out_path, show=False, win_name="Attention debug"):
+    cv2.imwrite(str(out_path), panel_bgr)
+    if show:
+        cv2.imshow(win_name, panel_bgr)
+        cv2.waitKey(1)

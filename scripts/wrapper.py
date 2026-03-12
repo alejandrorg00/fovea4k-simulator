@@ -22,8 +22,9 @@ SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 
 DEFAULT_OBJECTS_DIR = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
-DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
-DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json"
+# DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
+DEFAULT_SWEEP_ROOT = r"E:\datasets\fovDataset\out\online"
+DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict_example.json"
 DEFAULT_AZIMUTHS = (315,)
 DEFAULT_ELEVATIONS = (30,)
 
@@ -44,7 +45,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--start", type=int, default=0, help="Start index over indexed object list.")
     parser.add_argument("--end", type=int, default=None, help="End index (exclusive) over indexed object list.")
     parser.add_argument("--sweep_root", default=str(DEFAULT_SWEEP_ROOT), help="Root output folder for sweeps.")
-    parser.add_argument("--param_path", default=str(SIM_DIR / "datagen_off_params.json"), help="Simulation params JSON.")
+    parser.add_argument("--param_path", default=str(SIM_DIR / "datagen_on_params.json"), help="Simulation params JSON.")
     parser.add_argument("--dataset_type", default="toys", help="one of toys/modelnet/shapenet")
     parser.add_argument("--gpu", type=int, default=1, help="GPU index forwarded to simulation_online.py")
     parser.add_argument("--azimuths", type=float, nargs="+", default=list(DEFAULT_AZIMUTHS), help="Azimuth list in degrees.")
@@ -282,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
                     }
                 )
 
-    # ONLY metadata.csv
+    # metadata.csv
     metadata_path = sweep_dir / "metadata.csv"
     with metadata_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
