@@ -232,13 +232,21 @@ def _standardize_window_to_4d(window, device):
     raise ValueError(f"Unexpected window shape: {tuple(window.shape)}")
 
 
-def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
+def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0, object_mask=None):
     """
     Builds a pyramid with num_pyr channels:
       channel k corresponds to downscale by factor (k+1), then upsample back to (H,W).
     Then runs Conv+LIF on [N, num_pyr, H, W].
 
-    Compatible with your current att_window: [1,H,W] with 0/255 events.
+    Compatible with the current att_window: [1,H,W] with 0/255 events.
+
+    Behavior
+    --------
+    - Probabilities are computed normally over the full image.
+    - If object_mask is provided, sampling is restricted to pixels inside the mask,
+      but using the original full-image probabilities as weights.
+    - For visualization, probs_vis is always the full-image probability map.
+      The mask is only used later as an overlay contour in the debug panel.
 
     Returns
     -------
@@ -246,12 +254,12 @@ def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
         Saliency map normalized for visualization.
     salmax_coords : tuple
         (row, col) coordinates of selected peak.
-    probs_vis : np.ndarray, uint8, shape [H, W]
-        Probability map normalized for visualization.
+    probs_vis : np.ndarray, float32, shape [H, W]
+        Full-image probability map for plotting.
     sal_raw : np.ndarray, float32, shape [H, W]
         Raw saliency/grouping map before visualization normalization.
     probs_raw : np.ndarray, float32, shape [H, W]
-        Raw fixation probability map before visualization normalization.
+        Raw full-image fixation probability map.
     """
 
     H, W = int(resolution[0]), int(resolution[1])
@@ -272,62 +280,89 @@ def run_attention(window, net, device, resolution, num_pyr, beta: float = 0.0):
     # 2) build pyramid channels
     pyr = []
     for k in range(num_pyr):
-        factor = k + 1  # 1,2,3,4,...
+        factor = k + 1
         h = max(1, H // factor)
         w = max(1, W // factor)
 
         small = F.interpolate(X1, size=(h, w), mode="bilinear", align_corners=False)
         back = F.interpolate(small, size=(H, W), mode="bilinear", align_corners=False)
-        pyr.append(back)  # [N,1,H,W]
+        pyr.append(back)
 
-    # concat into channels: [N, num_pyr, H, W]
+    # [N, num_pyr, H, W]
     X = torch.cat(pyr, dim=1)
 
     # 3) forward Conv+LIF
-    out = net(X)  # [N, out_ch, H', W'] (stride may change)
+    out = net(X)
     out = out.type(torch.float32)
 
     if out.shape[-2:] != (H, W):
         out = F.interpolate(out, size=(H, W), mode="bilinear", align_corners=False)
 
-    # 4) aggregate over N (time/batch) and channels
-    # out: [N, out_ch, H, W]
-    out_sum = out.sum(dim=0, keepdim=True)       # [1,out_ch,H,W]
-    out_sum = out_sum.sum(dim=1, keepdim=True)   # [1,1,H,W]
-    salmap_torch = out_sum.squeeze(0).squeeze(0) # [H,W]
+    # 4) aggregate over N and channels
+    out_sum = out.sum(dim=0, keepdim=True)
+    out_sum = out_sum.sum(dim=1, keepdim=True)
+    salmap_torch = out_sum.squeeze(0).squeeze(0)  # [H,W]
 
     # 5) fixation distribution
-    if float(beta) <= 0.0:
-        idx = torch.argmax(salmap_torch).item()
-        salmax_coords = np.unravel_index(idx, (H, W))
-        probs = torch.zeros(H * W, device=device, dtype=torch.float32)
-        probs[idx] = 1.0
+    logits_full = float(beta) * (salmap_torch - salmap_torch.max())
+    logits_full = logits_full.flatten().clone()
+
+    # Full-image probability distribution
+    probs_full = torch.softmax(logits_full, dim=0)
+
+    mask_2d = None
+    mask_flat = None
+
+    if object_mask is not None:
+        mask_2d = torch.as_tensor(object_mask, device=device) > 0
+
+        if mask_2d.ndim != 2:
+            raise ValueError(f"object_mask must have shape [H,W], got {tuple(mask_2d.shape)}")
+
+        if mask_2d.shape != (H, W):
+            mask_2d = mask_2d.float().unsqueeze(0).unsqueeze(0)
+            mask_2d = F.interpolate(mask_2d, size=(H, W), mode="nearest")
+            mask_2d = mask_2d.squeeze(0).squeeze(0) > 0.5
+
+        mask_flat = mask_2d.flatten()
+
+        if mask_flat.sum() == 0:
+            raise ValueError("object_mask contains no valid pixels")
+
+        # Restrict sampling to mask, but keep original full-image probabilities
+        valid_idx = torch.nonzero(mask_flat, as_tuple=False).squeeze(1)
+        valid_weights = probs_full[valid_idx]
+
+        if torch.sum(valid_weights) <= 0:
+            raise ValueError("Masked region has zero probability mass")
+
+        sampled_local = torch.multinomial(valid_weights, 1).item()
+        idx = valid_idx[sampled_local].item()
     else:
-        logits = float(beta) * (salmap_torch - salmap_torch.max())
-        probs = torch.softmax(logits.flatten(), dim=0)
-        probs = probs.clamp_min(1e-12)
-        probs = probs / probs.sum()
-        idx = torch.multinomial(probs, 1).item()
-        salmax_coords = np.unravel_index(idx, (H, W))
+        idx = torch.multinomial(probs_full, 1).item()
 
-    # 6) raw maps for evaluation
+    salmax_coords = np.unravel_index(idx, (H, W))
+
+    # 6) raw maps
     sal_raw = salmap_torch.detach().cpu().numpy().astype(np.float32)
-    probs_raw = probs.view(H, W).detach().cpu().numpy().astype(np.float32)
+    probs_raw = probs_full.view(H, W).detach().cpu().numpy().astype(np.float32)
 
-    # 7) normalize for visualization
+    # 7) visualization maps
     den = sal_raw.max() - sal_raw.min()
     if den < 1e-8:
         sal_vis = np.zeros((H, W), dtype=np.uint8)
     else:
         sal_vis = ((sal_raw - sal_raw.min()) / (den + 1e-8) * 255.0).astype(np.uint8)
 
-    denp = probs_raw.max() - probs_raw.min()
-    if denp < 1e-8:
-        probs_vis = np.zeros((H, W), dtype=np.uint8)
-    else:
-        probs_vis = ((probs_raw - probs_raw.min()) / (denp + 1e-8) * 255.0).astype(np.uint8)
+    # Always plot the full probability map
+    probs_vis = probs_raw.copy()
 
     return sal_vis, salmax_coords, probs_vis, sal_raw, probs_raw
+
+
+###############################################################################
+###############################################################################
+###############################################################################
 
 # Debug helpers
 def draw_peak_arrow(im_bgr, peak_x, peak_y, color=(255, 255, 255),
@@ -344,12 +379,16 @@ def draw_peak_arrow(im_bgr, peak_x, peak_y, color=(255, 255, 255),
     return im_bgr
 
 
-def make_attention_debug_panel(raw_frame_u8, saliency_map_f32, probs_map, peak_x, peak_y):
+def make_attention_debug_panel(raw_frame_u8, saliency_map_f32, probs_map, object_mask, peak_x, peak_y):
     """
     Construye un panel horizontal con:
       1) events window
       2) saliency map
       3) probability map
+      4) object mask
+
+    Mantiene los colores originales y las flechas.
+    Añade la silueta de la máscara sobre events, saliency y probs.
     Devuelve imagen BGR lista para guardar o mostrar.
     """
     if not isinstance(raw_frame_u8, np.ndarray):
@@ -359,21 +398,51 @@ def make_attention_debug_panel(raw_frame_u8, saliency_map_f32, probs_map, peak_x
 
     H, W = raw_frame_u8.shape[:2]
 
+    # ----------------------------
+    # Prepare mask
+    # ----------------------------
+    if object_mask is None:
+        mask_bin = np.zeros((H, W), dtype=np.uint8)
+    else:
+        if not isinstance(object_mask, np.ndarray):
+            object_mask = np.asarray(object_mask)
+
+        if object_mask.shape[:2] != (H, W):
+            mask_bin = cv2.resize(
+                (object_mask > 0).astype(np.uint8),
+                (W, H),
+                interpolation=cv2.INTER_NEAREST
+            )
+        else:
+            mask_bin = (object_mask > 0).astype(np.uint8)
+
+    contours, _ = cv2.findContours(mask_bin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    # ----------------------------
     # Events window
+    # ----------------------------
     events_vis = cv2.applyColorMap(raw_frame_u8, cv2.COLORMAP_JET)
+    if len(contours) > 0:
+        cv2.drawContours(events_vis, contours, -1, (255, 255, 255), 1)
     events_vis = draw_peak_arrow(events_vis, peak_x, peak_y, color=(255, 255, 255))
     cv2.putText(events_vis, "Events", (10, 25),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
 
+    # ----------------------------
     # Saliency map
+    # ----------------------------
     sal_u8 = cv2.normalize(saliency_map_f32, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
     cmap = getattr(cv2, "COLORMAP_PARULA", cv2.COLORMAP_VIRIDIS)
     sal_vis = cv2.applyColorMap(sal_u8, cmap)
+    if len(contours) > 0:
+        cv2.drawContours(sal_vis, contours, -1, (255, 255, 255), 1)
     sal_vis = draw_peak_arrow(sal_vis, peak_x, peak_y, color=(255, 255, 255))
     cv2.putText(sal_vis, "Saliency", (10, 25),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
 
+    # ----------------------------
     # Probability map
+    # ----------------------------
     if not isinstance(probs_map, np.ndarray):
         probs_map = np.asarray(probs_map)
     if probs_map.dtype != np.uint8:
@@ -382,11 +451,24 @@ def make_attention_debug_panel(raw_frame_u8, saliency_map_f32, probs_map, peak_x
         probs_u8 = probs_map
 
     prob_vis = cv2.applyColorMap(probs_u8, cv2.COLORMAP_HOT)
+    if len(contours) > 0:
+        cv2.drawContours(prob_vis, contours, -1, (255, 255, 255), 1)
     prob_vis = draw_peak_arrow(prob_vis, peak_x, peak_y, color=(255, 255, 255))
     cv2.putText(prob_vis, "Probs", (10, 25),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
 
-    panel = np.hstack([events_vis, sal_vis, prob_vis])
+    # ----------------------------
+    # Mask panel
+    # ----------------------------
+    mask_u8 = (mask_bin * 255).astype(np.uint8)
+    mask_vis = cv2.cvtColor(mask_u8, cv2.COLOR_GRAY2BGR)
+    if len(contours) > 0:
+        cv2.drawContours(mask_vis, contours, -1, (255, 255, 255), 1)
+    mask_vis = draw_peak_arrow(mask_vis, peak_x, peak_y, color=(255, 255, 255))
+    cv2.putText(mask_vis, "Mask", (10, 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+
+    panel = np.hstack([events_vis, sal_vis, prob_vis, mask_vis])
     return panel
 
 

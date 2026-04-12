@@ -23,8 +23,9 @@ SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 DEFAULT_OBJECTS_DIR = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
 # DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
-DEFAULT_SWEEP_ROOT = r"E:\datasets\fovDataset\out\online"
-DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict_example.json"
+DEFAULT_SWEEP_ROOT = r"E:\datasets\trial\out\online"
+# DEFAULT_SWEEP_ROOT = r"E:\datasets\fovDataset\out\online"
+DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict_example.json" # toys_dict_example.json
 DEFAULT_AZIMUTHS = (315,)
 DEFAULT_ELEVATIONS = (30,)
 
@@ -237,9 +238,10 @@ def main(argv: list[str] | None = None) -> int:
 
     run_rows: list[dict] = []
 
-    for obj_idx, obj_path in enumerate(objects, start=1):
+    for local_idx, obj_path in enumerate(objects, start=1):
+        global_idx = start + local_idx
         category, object_sample, _object_name = get_id_info(obj_path, args.dataset_type, objects_dir)
-        obj_id = make_obj_id(obj_idx, obj_path, objects_dir, args.dataset_type)
+        obj_id = make_obj_id(global_idx, obj_path, objects_dir, args.dataset_type)
 
         for az in args.azimuths:
             for el in args.elevations:
@@ -284,7 +286,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
     # metadata.csv
-    metadata_path = sweep_dir / "metadata.csv"
+    metadata_name = f"metadata_{start:05d}_{end:05d}_seed{args.seed}.csv"
+    metadata_path = sweep_dir / metadata_name
     with metadata_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

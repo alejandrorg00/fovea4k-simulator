@@ -409,6 +409,42 @@ def world_to_pixel(scene, cam_obj, world_co, W, H):
     y_px = (1.0 - float(co_ndc.y)) * float(H)
     return x_px, y_px
 
+
+# ----------------------------
+# Mask helper
+# ----------------------------
+def render_object_mask_current_view(scn, out_path):
+    import bpy
+    import cv2
+    import numpy as np
+
+    old_filepath = scn.render.filepath
+    old_file_format = scn.render.image_settings.file_format
+    old_color_mode = scn.render.image_settings.color_mode
+    old_film_transparent = scn.render.film_transparent
+
+    try:
+        scn.render.filepath = str(out_path)
+        scn.render.image_settings.file_format = "PNG"
+        scn.render.image_settings.color_mode = "RGBA"
+        scn.render.film_transparent = True
+
+        bpy.ops.render.render(write_still=True)
+
+        rgba = cv2.imread(str(out_path), cv2.IMREAD_UNCHANGED)
+        if rgba is None or rgba.ndim != 3 or rgba.shape[2] < 4:
+            raise RuntimeError(f"Could not read RGBA render from {out_path}")
+
+        alpha = rgba[:, :, 3]
+        mask = (alpha > 0).astype(np.uint8)
+        return mask
+
+    finally:
+        scn.render.filepath = old_filepath
+        scn.render.image_settings.file_format = old_file_format
+        scn.render.image_settings.color_mode = old_color_mode
+        scn.render.film_transparent = old_film_transparent
+
 # ----------------------------
 # Plotting
 # ----------------------------

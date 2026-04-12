@@ -76,8 +76,8 @@ def main():
     # ----------------------------
     ### DEBUG MODE
     # ----------------------------
-    # DEBUG_MODE = args.debug
-    DEBUG_MODE = False
+    DEBUG_MODE = args.debug
+    # DEBUG_MODE = True
     
     # ----------------------------
     # Output directory structure
@@ -403,13 +403,17 @@ def main():
                 
                 # End of fixation: compute next attention peak
                 if dvs_fixation_elapsed >= int(round(float(attp["fixation_time"]) * 1e6)):
+                    mask_path = DEBUG_DIRS["debug_att"] / f"mask_{p:05d}_mask.png"
+                    object_mask = utils.render_object_mask_current_view(scn, mask_path)
+                    
                     saliency_map[:], salmax_coords[:], probs_map,_,_ = run_attention(
                         att_window, 
                         net_attention, 
                         device,
                         (ppsee.def_y, ppsee.def_x),
                         int(attp["num_pyr"]),
-                        float(attp["beta"]))
+                        float(attp["beta"]),
+                        object_mask=object_mask)
                 
                     att_x, att_y = int(salmax_coords[1]), int(salmax_coords[0])
                     
@@ -417,7 +421,7 @@ def main():
                     if DEBUG_MODE:
                         raw_u8 = att_window.detach().cpu().numpy().squeeze(0)
                         raw_u8 = np.clip(raw_u8, 0, 255).astype(np.uint8)
-                        att_panel = make_attention_debug_panel(raw_u8, saliency_map, probs_map, att_x, att_y)
+                        att_panel = make_attention_debug_panel(raw_u8, saliency_map, probs_map, object_mask, att_x, att_y)
                         cv2.imwrite(str(DEBUG_DIRS["debug_att"] / f"att_{p:05d}.png"), att_panel)
                         cv2.imshow("Attention debug", att_panel)
                         cv2.waitKey(1)
