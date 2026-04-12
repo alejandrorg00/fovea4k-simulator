@@ -25,7 +25,7 @@ FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
 # DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
 DEFAULT_SWEEP_ROOT = r"E:\datasets\trial\out\online"
 # DEFAULT_SWEEP_ROOT = r"E:\datasets\fovDataset\out\online"
-DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict_example.json" # toys_dict_example.json
+DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json" # toys_dict_example.json
 DEFAULT_AZIMUTHS = (315,)
 DEFAULT_ELEVATIONS = (30,)
 
@@ -227,11 +227,11 @@ def main(argv: list[str] | None = None) -> int:
         "status",
         "seed",
         "object_id",
-        "objrct_category",   # (typo kept exactly as requested)
+        "objrct_category",
         "object_sample",
-        "view_id",           # rot_el+030.0_az+060.0
+        "view_id",
         "elevation_deg",
-        "azimut_deg",        # (typo kept exactly as requested)
+        "azimut_deg",
         "runtime_s",
         "started_at_utc",
     ]

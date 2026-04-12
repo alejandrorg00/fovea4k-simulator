@@ -11,7 +11,7 @@ The intended usage pattern is:
 
 ## Running the simulation
 
-The main entry point is:
+The main entry point is under scripts:
 
 ```bash
 python wrapper.py --start <start_idx> --end <end_idx>
