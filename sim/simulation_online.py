@@ -403,7 +403,10 @@ def main():
                 
                 # End of fixation: compute next attention peak
                 if dvs_fixation_elapsed >= int(round(float(attp["fixation_time"]) * 1e6)):
-                    mask_path = DEBUG_DIRS["debug_att"] / f"mask_{p:05d}_mask.png"
+                    if DEBUG_MODE:
+                        mask_path = DEBUG_DIRS["debug_att"] / f"mask_{p:05d}_mask.png"
+                    else:
+                        mask_path = OUT_DIRS["tmp"] / f"mask_{p:05d}_mask.png"
                     object_mask = utils.render_object_mask_current_view(scn, mask_path)
                     
                     saliency_map[:], salmax_coords[:], probs_map,_,_ = run_attention(

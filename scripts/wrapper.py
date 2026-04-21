@@ -20,7 +20,7 @@ PROJECT_DIR = CODES_DIR.parent
 SIM_DIR = PROJECT_DIR / "sim"
 SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 
-DEFAULT_OBJECTS_DIR = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files"
+DEFAULT_OBJECTS_DIR = r"H:\Desktop\Github\ActiveVisSim\data\objects\toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
 # DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
 DEFAULT_SWEEP_ROOT = r"E:\datasets\trial\out\online"
@@ -194,8 +194,8 @@ def run_simulation_python(
     start = time.perf_counter()
     p = subprocess.run(
         cmd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        # stdout=subprocess.DEVNULL,
+        # stderr=subprocess.DEVNULL,
         text=True,
     )
     runtime_s = time.perf_counter() - start
