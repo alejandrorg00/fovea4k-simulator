@@ -19,7 +19,7 @@
     "use_film_transparent": false,
     "use_denoising": true,
     "use_caustics_reflective": false,
-    "resolution": 512
+    "resolution": 128
   },
 
   "light_parameters": {
@@ -32,8 +32,8 @@
   },
 
   "DVS_camera": {
-    "resX": 512,
-    "resY": 512,
+    "resX": 128,
+    "resY": 128,
     "pixel_pitch": 0.015,
 
     "dvs_th_pos": 0.15,
@@ -49,7 +49,7 @@
     "focal_length": 50,
 
     "sensor_width_mm": 32,
-    "position_world": [0.0, 0.0, 2.5],
+    "position_world": [0.0, 0.0, 1.5],
 
     "drift_sigma_deg": [0.01, 0.009],
     "microsaccade_rate_hz": 10.0,
@@ -61,7 +61,7 @@
   },
 
   "Simulation": {
-    "num_frames": 110,
+    "num_frames": 751, 
     "fps": 1000,
     "ev_buffer": 0,
 
@@ -71,20 +71,20 @@
   },
 
   "attention_parameters": {
-    "size_krn": 16,
-    "r0": 14,
+    "size_krn": 10,
+    "r0": 2,
     "rho": 0.05,
     "theta": 1.5,
     "n_thetas": 8,
     "thick": 3,
-    "fltr_resize_perc": [2, 2],
+    "fltr_resize_perc": [1, 1],
     "offsetpxs": 0,
     "offset": [0, 0],
-    "num_pyr": 6,
+    "num_pyr": 3,
     "tau_mem": 0.3,
     "stride": 1,
     "out_ch": 1,
-    "beta": 1,
+    "beta": 0.0005,
 
     "fixation_time": 0.1,
     "saccade_time": 0.05

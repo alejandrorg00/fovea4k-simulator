@@ -36,10 +36,12 @@ from foveation import foveate_crop, foveate_black, foveate_blur, event_crop_buff
 # ----------------------------
 # Defaults
 # ----------------------------
-DEFAULT_OBJ_ID = "obj_00001"
+DEFAULT_OBJ_ID = "obj_04000"
 DEFAULT_DATASET_TYPE = "toys"
-DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
-DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online"
+DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files" / "whale" / "whale_039" / "whale_039.blend"
+# DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
+DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online_whale"
+# DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online_airplane"
 DEFAULT_PARAM_PATH = SIM_DIR / "datagen_on_params.json"
 DEFAULT_GPU = 1
 DEFAULT_SEED = 0
@@ -76,8 +78,8 @@ def main():
     # ----------------------------
     ### DEBUG MODE
     # ----------------------------
-    DEBUG_MODE = args.debug
-    # DEBUG_MODE = True
+    # DEBUG_MODE = args.debug
+    DEBUG_MODE = True
     
     # ----------------------------
     # Output directory structure
@@ -295,6 +297,7 @@ def main():
 
     # saccades storage
     saccades = np.zeros((num_frames, 3), dtype=np.float64)  # [t_us, dx, dy]
+    saccades_dxdy = [] # [t_us, fx, fy, dx, dy]
     
     ### FOVEATION ####
     fovp = data_gen_params["foveation_parameters"]
@@ -528,6 +531,20 @@ def main():
                     saccades[p, 0] = p * dvs_dt # time (us)
                     saccades[p, 1] = float(att_x) # saccade_x
                     saccades[p, 2] = float(att_y) # saccade_y
+
+                    # store saccades and fixations
+                    cx = ppsee.def_x // 2
+                    cy = ppsee.def_y // 2
+                    # +x right, +y down
+                    fx = float(att_x)
+                    fy = float(att_y)
+                    # +x right, +y up
+                    dx = fx - cx
+                    dy = cy - fy
+                    
+                    saccades_dxdy.append([p * dvs_dt,fx,fy,dx,dy])
+
+
                     
                     # Start attention saccade
                     started = ppsee.queue_attention_saccade_to_pixel(
@@ -577,6 +594,15 @@ def main():
                header="t_us dx_px dy_px",
                comments=""
                )
+    saccades_dxdy_path = OUT_RUN / "saccades_dxdy.dat"
+    np.savetxt(
+        str(saccades_dxdy_path),
+        np.asarray(saccades_dxdy, dtype=np.float64),
+        fmt=["%.0f", "%.6f", "%.6f", "%.6f", "%.6f"],
+        header="t_us fx_px fy_px dx_px dy_px",
+        comments="",
+    )
+
     # gifs
     if DEBUG_MODE:
         utils.pngs_to_gif(OUT_DIRS["rgb_crops"], OUT_DIRS["rgb_crops"]/"rgb_crops.gif", fps=20.0, pattern="colorcrop_*.png")
