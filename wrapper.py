@@ -15,16 +15,13 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-CODES_DIR = Path(__file__).resolve().parent
-PROJECT_DIR = CODES_DIR.parent
+PROJECT_DIR = Path(__file__).resolve().parent
 SIM_DIR = PROJECT_DIR / "sim"
 SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 
 DEFAULT_OBJECTS_DIR = r"H:\Desktop\Github\ActiveVisSim\data\objects\toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
-# DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out" / "online"
 DEFAULT_SWEEP_ROOT = r"E:\datasets\trial\out\online"
-# DEFAULT_SWEEP_ROOT = r"E:\datasets\fovDataset\out\online"
 DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json" # toys_dict_example.json
 DEFAULT_AZIMUTHS = (315,)
 DEFAULT_ELEVATIONS = (30,)
@@ -247,9 +244,8 @@ def main(argv: list[str] | None = None) -> int:
             for el in args.elevations:
                 rot_folder = format_rot_folder(float(el), float(az))
 
-                # New layout: sweep/object/rot/seed/
-                run_dir = sweep_dir / obj_id / rot_folder
-                run_dir.mkdir(parents=True, exist_ok=True)
+                # layout: sweep/object/rot/seed/
+                run_dir = sweep_dir
 
                 started_at = datetime.now(timezone.utc).isoformat()
 

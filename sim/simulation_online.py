@@ -36,13 +36,11 @@ from foveation import foveate_crop, foveate_black, foveate_blur, event_crop_buff
 # ----------------------------
 # Defaults
 # ----------------------------
-DEFAULT_OBJ_ID = "obj_04000"
+DEFAULT_OBJ_ID = "obj_00011"
 DEFAULT_DATASET_TYPE = "toys"
-DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "toys4k_blend_files" / "whale" / "whale_039" / "whale_039.blend"
-# DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
-DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online_whale"
-# DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example" / "online_airplane"
-DEFAULT_PARAM_PATH = SIM_DIR / "datagen_on_params.json"
+DEFAULT_OBJ_PATH = PROJECT_DIR / "data" / "objects" / "example" / "airplane" / "airplane_010" / "airplane_010.blend"
+DEFAULT_OUTPUT_PATH = PROJECT_DIR / "out" / "example"
+DEFAULT_PARAM_PATH = SIM_DIR / "datagen_ex_params.json"
 DEFAULT_GPU = 1
 DEFAULT_SEED = 0
 
@@ -72,22 +70,22 @@ def main():
     if "--" in sys.argv:
         argv = sys.argv[sys.argv.index("--") + 1:]
     else:
-        argv = []
+        argv = sys.argv[1:]
     args = parser.parse_args(argv)
     
     # ----------------------------
     ### DEBUG MODE
     # ----------------------------
-    # DEBUG_MODE = args.debug
-    DEBUG_MODE = True
+    DEBUG_MODE = args.debug
+    # DEBUG_MODE = True
     
     # ----------------------------
     # Output directory structure
     # ----------------------------
     OUT_RUN = (
         Path(args.output_path)
-        # / str(args.obj_id)
-        # / f"rot_el{args.base_elev:+06.1f}_az{args.base_azim:+06.1f}"
+        / str(args.obj_id)
+        / f"rot_el{args.base_elev:+06.1f}_az{args.base_azim:+06.1f}"
         )
     
     # Define all leaf directories once
@@ -277,7 +275,8 @@ def main():
     ev_png_idx = 0
     
     # trayectory storage
-    traj = np.zeros((num_frames, 3), dtype=np.float64) # [t,x,y]
+    if DEBUG_MODE:
+        traj = np.zeros((num_frames, 3), dtype=np.float64) # [t (us), pan (rad), tilt (rad)]
     
     ### ATTENTION ###
     attp = data_gen_params["attention_parameters"]
@@ -296,7 +295,7 @@ def main():
     salmax_coords = np.zeros((2,), dtype=np.int32)
 
     # saccades storage
-    saccades = np.zeros((num_frames, 3), dtype=np.float64)  # [t_us, dx, dy]
+    saccades_dang = []  # [t_us, pan_rad, tilt_rad]
     saccades_dxdy = [] # [t_us, fx, fy, dx, dy]
     
     ### FOVEATION ####
@@ -313,12 +312,12 @@ def main():
         utils.apply_rot(obj, "Y", omega_az * dt)
         utils.apply_rot(obj, "X", omega_el * dt)
         
-        # Scanpath
-        tgt_w = obj.matrix_world.translation
-        x_px, y_px = utils.world_to_pixel(scn, ppsee.cam, tgt_w, ppsee.def_x, ppsee.def_y)
-        traj[p, 0] = p * dvs_dt # time (us)
-        traj[p, 1] = x_px       # x (pixels)
-        traj[p, 2] = y_px       # y (pixels)
+        # Store actual controller state
+        if DEBUG_MODE:
+            pan, tilt = ppsee.get_eye_angles()
+            traj[p, 0] = p * dvs_dt # time (us)
+            traj[p, 1] = pan        # pan (rad)
+            traj[p, 2] = tilt       # tilt (rad)
         
         ### RGB RENDER ###
         if DEBUG_MODE:
@@ -528,10 +527,6 @@ def main():
                     ###############
                     ### SACCADE ###
                     ###############
-                    saccades[p, 0] = p * dvs_dt # time (us)
-                    saccades[p, 1] = float(att_x) # saccade_x
-                    saccades[p, 2] = float(att_y) # saccade_y
-
                     # store saccades and fixations
                     cx = ppsee.def_x // 2
                     cy = ppsee.def_y // 2
@@ -556,6 +551,7 @@ def main():
                         dur_s=float(attp["saccade_time"]))
                     
                     if started:
+                        saccades_dang.append([p * dvs_dt, ppsee._sac_target_pan, ppsee._sac_target_tilt])
                         state = "STATE_SACCADE"
                         
                     # Reset for next fixation (after saccade ends)
@@ -587,13 +583,14 @@ def main():
     cv2.destroyAllWindows()
 
     # Saving
-    saccades_path = OUT_RUN / "saccades.dat"
-    np.savetxt(str(saccades_path),
-               saccades,
-               fmt=["%.0f", "%.6f", "%.6f"],
-               header="t_us dx_px dy_px",
-               comments=""
-               )
+    saccades_path = OUT_RUN / "saccades_dang.dat"
+    np.savetxt(
+        str(saccades_path),
+        np.asarray(saccades_dang, dtype=np.float64),
+        fmt=["%.0f", "%.6f", "%.6f"],
+        header="t_us dpan_rad dtilt_rad",
+        comments=""
+        )
     saccades_dxdy_path = OUT_RUN / "saccades_dxdy.dat"
     np.savetxt(
         str(saccades_dxdy_path),
@@ -620,23 +617,18 @@ def main():
     if DEBUG_MODE:
         ev_path = OUT_DEBUG / "events.dat"
         ev.write(str(ev_path), width=ppsee.def_x, height=ppsee.def_y)
-        traj_path = OUT_DEBUG / "traj_txy.dat"
-        np.savetxt(str(traj_path),
-                   traj,
-                   fmt=["%.0f", "%.6f", "%.6f"],
-                   header="t_us x_px y_px",
-                   comments=""
-                   )
+
+        traj_arcmin = traj.copy()
+        traj_arcmin[:, 1:] *= (180.0 / np.pi) * 60.0
+        traj_path = OUT_DEBUG / "traj_pantilt.dat"
+        np.savetxt(
+            str(traj_path),
+            traj_arcmin,
+            fmt=["%.0f", "%.6f", "%.6f"],
+            header="t_us pan_arcmin tilt_arcmin",
+            comments=""
+            )
         
-        # optional quick plot (PNG)
-        scan_png = OUT_DEBUG / "scanpath.png"
-        utils.plot_scanpath(traj[:,1:3], 
-                            t=traj[:,0]*1e-6, 
-                            W=ppsee.def_x, 
-                            H=ppsee.def_y, 
-                            ROI=True, 
-                            out_png=str(scan_png)
-                            )
         utils.pngs_to_gif(DEBUG_DIRS["debug_rgb"], DEBUG_DIRS["debug_rgb"] / "render_rgbs.gif", fps=20.0, pattern="frame_*.png")
         utils.pngs_to_gif(DEBUG_DIRS["debug_event"] , DEBUG_DIRS["debug_event"] / "render_events.gif", fps=20.0, pattern="events_*.png")
         utils.pngs_to_gif(DEBUG_DIRS["debug_att"], DEBUG_DIRS["debug_att"] / "attention_debug.gif", fps=20.0, pattern="att_*.png")

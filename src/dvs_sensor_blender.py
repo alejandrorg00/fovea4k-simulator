@@ -176,6 +176,23 @@ class Blender_DvsSensor(DvsSensor):
         tilt = -math.atan(dy * math.tan(ay / 2.0))
         return pan, tilt
 
+    def get_eye_angles(self):
+        """Current controller eye orientation in radians."""
+        pan = float(
+            self._base_pan
+            + self._drift_pan
+            + self._ms_pan
+            + self._sac_pan
+        )
+
+        tilt = float(
+            self._base_tilt
+            + self._drift_tilt
+            + self._ms_tilt
+            + self._sac_tilt
+        )
+
+        return pan, tilt
     
     def get_eye_pixel(self, W, H):
         cx = 0.5 * (W - 1)
@@ -185,9 +202,10 @@ class Blender_DvsSensor(DvsSensor):
         ay = float(self.cam.data.angle_y)
 
         # TOTAL instantaneous offsets (baseline + drift + ms + sac ramp)
-        pan = float(self._base_pan + self._drift_pan + self._ms_pan + self._sac_pan)
-        tilt = float(self._base_tilt + self._drift_tilt + self._ms_tilt + self._sac_tilt)
-
+        pan, tilt = self.get_eye_angles()
+        # pan = float(self._base_pan + self._drift_pan + self._ms_pan + self._sac_pan)
+        # tilt = float(self._base_tilt + self._drift_tilt + self._ms_tilt + self._sac_tilt)
+        
         # Map angular offsets -> pixels
         dx = cx * (math.tan(pan) / (math.tan(ax / 2.0) + 1e-12))
         dy = cy * (-math.tan(tilt) / (math.tan(ay / 2.0) + 1e-12))
