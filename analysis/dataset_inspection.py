@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
+"""
+Alejandro Rodriguez-Garcia 09/09/2026
+    
+    Example of consecutive foveations and the saccadic action linking them.
 
+"""
 from pathlib import Path
 
 import numpy as np

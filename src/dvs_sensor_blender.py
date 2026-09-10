@@ -9,6 +9,7 @@ Alejandro Rodriguez-Garcia 01/02/2026
         - microsaccades (Poisson-triggered ballistic ramps)
         - attention-driven saccades (finite-duration ramp, commits to baseline)
     Adapted from: ICNS Event Based Camera Simulator (Damien Joubert, 17-01-2020)
+    https://github.com/neuromorphicsystems/IEBCS
 
 """
 

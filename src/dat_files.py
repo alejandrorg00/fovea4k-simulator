@@ -5,6 +5,7 @@ Alejandro Rodriguez-Garcia 01/02/2026
     DAT event file I/O utilities for DVS streams.
     Provides loading and writing of event-camera (.dat) files.
     Adapted from: ICNS Event Based Camera Simulator (Damien Joubert, 17-01-2020)
+    https://github.com/neuromorphicsystems/IEBCS
 
 """
 

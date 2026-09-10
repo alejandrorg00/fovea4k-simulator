@@ -5,6 +5,7 @@ Alejandro Rodriguez-Garcia 01/02/2026
     DVS sensor simulation utilities.
     Implements a physics-inspired Dynamic Vision Sensor (DVS) model from IEBCS.
     Adapted from: ICNS Event Based Camera Simulator (Damien Joubert, 17-01-2020)
+    https://github.com/neuromorphicsystems/IEBCS
 
 """
 

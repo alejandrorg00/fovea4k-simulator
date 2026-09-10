@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """
+Alejandro Rodriguez-Garcia 06/02/2026
 
-
+    Wrapper script for running FOVEA-4K simulation.
+    
 """
 
 from __future__ import annotations

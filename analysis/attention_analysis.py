@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Alejandro Rodriguez-Garcia
-
-attention_analysis.py
+Alejandro Rodriguez-Garcia 09/05/2026
 
 Attention/grouping parameter sweep and first-fixation evaluation
 using SSIM and MSE.

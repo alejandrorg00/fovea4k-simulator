@@ -2,7 +2,8 @@
 """
 Alejandro Rodriguez-Garcia 01/02/2026
 
-    Adapted from CTU-EDNeuromorphic (Giulia D'Angelo). 
+    Adapted from CTU-EDNeuromorphic (Giulia D'Angelo).
+    https://github.com/GiuliaDAngelo/CTU-EDNeuromorphic/tree/main
 
     It implements an event-driven attention mechanism that transforms
     DVS event windows into a multi-scale pyramid and processes them through a 

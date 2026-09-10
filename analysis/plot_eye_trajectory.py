@@ -1,4 +1,10 @@
 # -*- coding: utf-8 -*-
+"""
+Alejandro Rodriguez-Garcia 09/09/2026
+    
+    Plotting angular eye trajectory from pantilt trajectory file.
+
+"""
 
 from pathlib import Path
 

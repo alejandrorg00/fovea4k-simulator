@@ -1,4 +1,10 @@
 # -*- coding: utf-8 -*-
+"""
+Alejandro Rodriguez-Garcia 09/09/2026
+    
+    Foveation mask visualization for event and RGB foveation.
+
+"""
 
 from pathlib import Path
 

@@ -5,6 +5,7 @@ Alejandro Rodriguez-Garcia 01/02/2026
     EventDisplay utilities for visualizing DVS event streams.
     OpenCV-based real-time visualization of event-camera data.
     Adapted from: ICNS Event Based Camera Simulator (Damien Joubert, 17-01-2020)
+    https://github.com/neuromorphicsystems/IEBCS
 
 """
 

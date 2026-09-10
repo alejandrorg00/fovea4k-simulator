@@ -5,6 +5,7 @@ Alejandro Rodriguez-Garcia 01/02/2026
     EventBuffer utilities for DVS event streams.
     Writing event-camera (x, y, t, polarity) streams.
     Adapted from: ICNS Event Based Camera Simulator (Damien Joubert, 17-01-2020)
+    https://github.com/neuromorphicsystems/IEBCS
 
 """
 
