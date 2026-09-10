@@ -21,8 +21,8 @@ SIMULATION_SCRIPT = SIM_DIR / "simulation_online.py"
 
 DEFAULT_OBJECTS_DIR = r"H:\Desktop\Github\ActiveVisSim\data\objects\toys4k_blend_files"
 FALLBACK_OBJECTS_DIR = PROJECT_DIR / "data" / "example"
-DEFAULT_SWEEP_ROOT = r"E:\datasets\trial\out\online"
-DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json" # toys_dict_example.json
+DEFAULT_SWEEP_ROOT = PROJECT_DIR / "out"
+DEFAULT_INDEX_JSON = PROJECT_DIR / "data" / "jsons" / "toys_dict.json" # toys_dict_example_airplane.json
 DEFAULT_AZIMUTHS = (315,)
 DEFAULT_ELEVATIONS = (30,)
 
@@ -185,7 +185,7 @@ def run_simulation_python(
     if debug:
         sim_args.append("--debug")
 
-    # Keep Blender-style separator for compatibility with existing scripts
+    # Blender-style separator compatibility
     cmd = [sys.executable, str(SIMULATION_SCRIPT), "--", *sim_args]
 
     start = time.perf_counter()
@@ -202,9 +202,11 @@ def run_simulation_python(
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
-    sweep_root = Path(args.sweep_root)
-    sweep_name = resolve_sweep_name(args.seed)
-    sweep_dir = sweep_root / sweep_name
+    sweep_root = Path(args.sweep_root).expanduser()
+    if not sweep_root.is_absolute():
+        sweep_root = PROJECT_DIR / sweep_root
+    sweep_name = args.sweep_name or resolve_sweep_name(args.seed)
+    sweep_dir = sweep_root / "FOVEA-4K" / sweep_name
     sweep_dir.mkdir(parents=True, exist_ok=True)
 
     objects_dir = resolve_existing_dir(args.objects_dir)

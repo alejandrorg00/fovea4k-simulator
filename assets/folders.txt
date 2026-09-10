@@ -1,0 +1,52 @@
+ActiveVisSim/
+├── README.md
+├── LICENSE
+├── requirements.txt
+├── wrapper.py                      # main dataset/object sweep
+│
+├── src/                            # simulator modules
+│   ├── dvs_sensor.py
+│   ├── dvs_sensor_blender.py
+│   ├── event_buffer.py
+│   ├── event_display.py
+│   ├── dat_files.py
+│   ├── helpers.py
+│   ├── utils.py
+│   ├── att_module.py
+│   └── foveation.py
+│
+├── sim/                            # online active-vision simulation
+│   ├── simulation_online.py        # 1 object × 1 orientation × 1 seed
+│   ├── datagen_on_params.json      # FOVEA-4K configuration
+│   └── datagen_ex_params.json      # lightweight example configuration
+│
+├── analysis/                       # analysis and visualization utilities
+│   ├── attention_analysis.py
+│   ├── dataset_inspection.py
+│   ├── plot_eye_trajectory.py
+│   └── plot_foveation_masks.py
+│
+├── assets/
+│   ├── airplane_010/               # object example
+│   ├── folders.txt
+│   └── installation_steps.txt
+
+│
+├── data/                           # simulation inputs
+│   ├── jsons/                      # object indices
+│   │   ├── toys_dict.json
+│   │   └── toys_dict_example_airplane.json
+│   ├── objects/                    # 3D object assets
+│   │   └── toys4k_blend_files/
+│   └── lux/                        # sensor noise / illumination data
+│
+└── out/                            # generated outputs
+    ├── FOVEA-4K/
+        └── sweep_<seed>/
+            ├── metadata_*.csv
+            ├── obj_00001/
+            │   └── rot_el+030.0_az+315.0/
+            ├── obj_00002/
+            │   └── rot_el+030.0_az+315.0/
+            └── ...
+    
