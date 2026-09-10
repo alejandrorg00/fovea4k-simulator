@@ -14,11 +14,4 @@ out/
 .blender/
 cache/
 
-# Image outputs
-*.png
-*.jpg
-*.jpeg
-*.gif
-*.svg
-*.mp4
-*.avi
+
