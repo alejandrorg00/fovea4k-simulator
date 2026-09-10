@@ -6,6 +6,9 @@ data/objects/toys4k_blend_files/
 # Generated outputs
 out/
 
+# Python cache
+__pycache__/
+
 # Blender files
 # *.blend
 *.blend1
@@ -13,5 +16,3 @@ out/
 *.blend@
 .blender/
 cache/
-
-
